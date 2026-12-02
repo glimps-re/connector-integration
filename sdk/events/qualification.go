@@ -71,6 +71,7 @@ type ProposedAction struct {
 	Autonomous bool                 `json:"autonomous" desc:"decided by the agent without analyst"`
 	DecidedBy  string               `json:"decided_by,omitempty"`
 	DecidedAt  int64                `json:"decided_at,omitempty" desc:"unix timestamp, in seconds"`
+	Result     string               `json:"result,omitempty" desc:"where the action stands or how it ended, written by the agent (waiting, failure reason)"`
 }
 
 // Execution is one run of the agent on a qualification.
@@ -242,10 +243,12 @@ const (
 	ActionStatusRejected ProposedActionStatus = "rejected"
 	ActionStatusExecuted ProposedActionStatus = "executed"
 	ActionStatusFailed   ProposedActionStatus = "failed"
+	// a deepening action the agent is running now
+	ActionStatusRunning ProposedActionStatus = "running"
 )
 
 func (ProposedActionStatus) Values() []ProposedActionStatus {
-	return []ProposedActionStatus{ActionStatusProposed, ActionStatusApproved, ActionStatusRejected, ActionStatusExecuted, ActionStatusFailed}
+	return []ProposedActionStatus{ActionStatusProposed, ActionStatusApproved, ActionStatusRejected, ActionStatusExecuted, ActionStatusFailed, ActionStatusRunning}
 }
 
 // ProposedActionStatusTag is the validator tag validating a ProposedActionStatus.
