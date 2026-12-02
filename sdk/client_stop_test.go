@@ -103,6 +103,7 @@ func newTestClient(srv *httptest.Server) ConnectorManagerClient {
 		url:              srv.URL,
 		apiKey:           "key",
 		metricsCollector: &metrics.MetricsCollector{},
+		auth:             &authState{},
 	}
 }
 
