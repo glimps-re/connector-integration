@@ -46,6 +46,7 @@ func CustomValidations() map[string]validation.EnumValidation {
 		events.ProposedActionStatusTag:    events.ProposedActionStatus("").Validation(),
 		events.ProposedActionTypeTag:      events.ProposedActionType("").Validation(),
 		events.ChatStatusTag:              events.ChatStatus("").Validation(),
+		events.ChatActionTypeTag:          events.ChatActionType("").Validation(),
 	}
 }
 

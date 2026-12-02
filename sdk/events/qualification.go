@@ -190,6 +190,8 @@ type DecidedBy string
 const (
 	DecidedByRule  DecidedBy = "rule"
 	DecidedByAgent DecidedBy = "agent"
+	// the verdict was corrected by an analyst
+	DecidedByAnalyst DecidedBy = "analyst"
 )
 
 type ProposedActionType string

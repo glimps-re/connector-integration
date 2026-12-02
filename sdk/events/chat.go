@@ -17,6 +17,47 @@ type ChatEvent struct {
 	CostUSD        float64    `json:"cost_usd,omitempty"`
 	Error          string     `json:"error,omitempty"`
 	Time           int64      `json:"time" desc:"unix timestamp, in seconds"`
+	// actions the agent proposes; an analyst executes them from the console, the agent never does
+	Actions []ChatAction `json:"actions,omitempty" validate:"dive"`
+}
+
+// ChatAction is an action proposed by the agent in a chat reply. The console shows it as a card that an
+// analyst confirms; the manager then executes it with the existing mechanisms, in the analyst's name.
+type ChatAction struct {
+	ID     string            `json:"id" validate:"required"`
+	Type   ChatActionType    `json:"type" validate:"required,chat_action_type"`
+	Label  string            `json:"label" validate:"required" desc:"what the analyst confirms, e.g. Restore invoice.js (host)"`
+	Reason string            `json:"reason,omitempty"`
+	Params map[string]string `json:"params" desc:"connector_id, element_id, qualification_id, action_id, deepen_type, target, question, category, confidence, comment"`
+}
+
+type ChatActionType string
+
+const (
+	// release a quarantined element (restore task to its connector)
+	ChatRestore ChatActionType = "restore"
+	// qualify a mitigation
+	ChatQualify ChatActionType = "qualify"
+	// qualify again
+	ChatRetry ChatActionType = "retry"
+	// deepening: reverse, capa, dynamic analysis
+	ChatDeepen ChatActionType = "deepen"
+	// decide an action proposed in a qualification
+	ChatApproveAction ChatActionType = "approve_action"
+	ChatRejectAction  ChatActionType = "reject_action"
+	// analyst correction of a verdict (category, confidence)
+	ChatOverrideVerdict ChatActionType = "override_verdict"
+)
+
+func (ChatActionType) Values() []ChatActionType {
+	return []ChatActionType{ChatRestore, ChatQualify, ChatRetry, ChatDeepen, ChatApproveAction, ChatRejectAction, ChatOverrideVerdict}
+}
+
+// ChatActionTypeTag is the validator tag validating a ChatActionType.
+const ChatActionTypeTag = "chat_action_type"
+
+func (ChatActionType) Validation() validation.EnumValidation {
+	return validation.NewEnumValidation(ChatActionType("").Values())
 }
 
 type ChatStatus string
