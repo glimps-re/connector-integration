@@ -47,11 +47,15 @@ type PrimRulesConfig struct {
 }
 
 type PrimFNSearchConfig struct {
-	Enabled   bool     `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Periodically search GLIMPS Malware for false negative candidates"`
-	ScoreMin  int      `json:"score_min" yaml:"score_min" mapstructure:"score_min" validate:"min=0,max=1000" desc:"Lowest score of a candidate analysis"`
-	ScoreMax  int      `json:"score_max" yaml:"score_max" mapstructure:"score_max" validate:"min=0,max=1000" desc:"Highest score of a candidate analysis"`
-	Period    Duration `json:"period" yaml:"period" mapstructure:"period" desc:"How far back to search (e.g. '24h')"`
-	Frequency Duration `json:"frequency" yaml:"frequency" mapstructure:"frequency" desc:"Interval between two searches (e.g. '1h')"`
+	Enabled  bool `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Periodically search GLIMPS Malware for false negative candidates"`
+	ScoreMin int  `json:"score_min" yaml:"score_min" mapstructure:"score_min" validate:"min=-2000,max=1000" desc:"Lowest score of a candidate analysis"`
+	ScoreMax int  `json:"score_max" yaml:"score_max" mapstructure:"score_max" validate:"min=-2000,max=1000,gtefield=ScoreMin" desc:"Highest score of a candidate analysis"`
+	// Period bounds: 1h (3600000000000 ns) to 30 days (2592000000000000 ns)
+	Period Duration `json:"period" yaml:"period" mapstructure:"period" validate:"min=3600000000000,max=2592000000000000" desc:"How far back to search, from 1h to 720h (e.g. '24h')"`
+	// Frequency bounds: 5m (300000000000 ns) to 24h (86400000000000 ns)
+	Frequency     Duration `json:"frequency" yaml:"frequency" mapstructure:"frequency" validate:"min=300000000000,max=86400000000000" desc:"Interval between two searches, from 5m to 24h (e.g. '1h'); applied from the next search"`
+	Submitters    []string `json:"submitters" yaml:"submitters" mapstructure:"submitters" desc:"GLIMPS Malware submitters to watch (one submission token per managed connector); empty: every analysis the PRIM account can see"`
+	MaxCandidates int      `json:"max_candidates" yaml:"max_candidates" mapstructure:"max_candidates" validate:"min=1,max=200" desc:"Maximum number of candidates queued by one search"`
 }
 
 type PrimModelsConfig struct {

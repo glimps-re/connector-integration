@@ -170,12 +170,14 @@ type QualificationTrigger string
 const (
 	// an analyst clicked "Lever le doute"
 	TriggerManual QualificationTrigger = "manual"
-	// the agent fed its own queue (mitigation received, or false negative search)
+	// the manager pushed the qualify task on a mitigation received (autonomous trigger)
 	TriggerAutonomous QualificationTrigger = "autonomous"
+	// the agent found the analysis itself while searching false negative candidates (no mitigation behind)
+	TriggerFNSearch QualificationTrigger = "fn_search"
 )
 
 func (QualificationTrigger) Values() []QualificationTrigger {
-	return []QualificationTrigger{TriggerManual, TriggerAutonomous}
+	return []QualificationTrigger{TriggerManual, TriggerAutonomous, TriggerFNSearch}
 }
 
 // QualificationTriggerTag is the validator tag validating a QualificationTrigger.

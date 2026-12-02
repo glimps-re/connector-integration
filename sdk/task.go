@@ -58,8 +58,8 @@ type RestoreActionContent struct {
 // QualificationEvent under the same QualificationID.
 type QualifyActionContent struct {
 	QualificationID   string                      `json:"qualification_id" validate:"required" desc:"required, created by the manager"`
-	SourceConnectorID string                      `json:"source_connector_id" validate:"required" desc:"required, connector that reported the mitigation"`
-	ElementID         string                      `json:"element_id" validate:"required" desc:"required, mitigated element (as in the mitigation event)"`
+	SourceConnectorID string                      `json:"source_connector_id" validate:"required_without=SID" desc:"connector that reported the mitigation; empty for a false negative candidate (SID required then)"`
+	ElementID         string                      `json:"element_id" validate:"required_without=SID" desc:"mitigated element (as in the mitigation event); empty for a false negative candidate"`
 	InfoType          events.MitigationInfoType   `json:"info_type" validate:"omitempty,mitigation_infotype"`
 	Reason            events.MitigationReason     `json:"reason" validate:"omitempty,mitigation_reason"`
 	MitigationAction  events.MitigationAction     `json:"mitigation_action" validate:"omitempty,mitigation_action"`

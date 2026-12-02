@@ -699,10 +699,12 @@ func InitDefault(connectorType string) (config any, err error) {
 				TNIgnoreScoreMax: 0,
 			},
 			FalseNegatives: PrimFNSearchConfig{
-				ScoreMin:  0,
-				ScoreMax:  499,
-				Period:    Duration(24 * time.Hour),
-				Frequency: Duration(time.Hour),
+				ScoreMin:      0,
+				ScoreMax:      499,
+				Period:        Duration(24 * time.Hour),
+				Frequency:     Duration(time.Hour),
+				Submitters:    []string{},
+				MaxCandidates: 20,
 			},
 			Models: PrimModelsConfig{
 				Extraction:    "claude-haiku",
