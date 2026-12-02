@@ -9,7 +9,7 @@ package sdk
 // GLIMPS Malware expert API refuses "lite" submission tokens, so it authenticates
 // with a dedicated service account.
 type PrimConfig struct {
-	GMalwareExpertURL   string `json:"gmalware_expert_url" yaml:"gmalware_expert_url" mapstructure:"gmalware_expert_url" validate:"required,url" desc:"GLIMPS Malware expert URL"`
+	GMalwareExpertURL   string `json:"gmalware_expert_url" yaml:"gmalware_expert_url" mapstructure:"gmalware_expert_url" validate:"required,url" desc:"GLIMPS Malware expert API URL (e.g. https://<instance>/api/expert)"`
 	GMalwareUsername    string `json:"gmalware_username" yaml:"gmalware_username" mapstructure:"gmalware_username" validate:"required" desc:"GLIMPS Malware service account dedicated to PRIM (submission tokens are refused by the expert API)"`
 	GMalwarePassword    string `json:"gmalware_password,omitempty" yaml:"gmalware_password" mapstructure:"gmalware_password" password:"true" validate:"required" desc:"Password of the GLIMPS Malware service account"`
 	GMalwareNoCertCheck bool   `json:"gmalware_no_cert_check" yaml:"gmalware_no_cert_check" mapstructure:"gmalware_no_cert_check" desc:"Disable certificate check for GLIMPS Malware"`
