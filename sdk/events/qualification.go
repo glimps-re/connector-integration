@@ -206,14 +206,19 @@ const (
 	ProposedEscalate ProposedActionType = "escalate"
 	// tell the client its own rule caught the element
 	ProposedInformClient ProposedActionType = "inform_client"
+	// deepening (approfondissement), run by the agent once approved:
 	// re-submit the sample for a dynamic analysis
 	ProposedResubmitDynamic ProposedActionType = "resubmit_dynamic"
+	// compute the capa capabilities of an executable
+	ProposedRequestCapa ProposedActionType = "request_capa"
+	// targeted reverse engineering of the functions flagged by the engines
+	ProposedReverse ProposedActionType = "reverse"
 )
 
 func (ProposedActionType) Values() []ProposedActionType {
 	return []ProposedActionType{
 		ProposedRestore, ProposedReportFP, ProposedReportFN, ProposedQuarantine,
-		ProposedEscalate, ProposedInformClient, ProposedResubmitDynamic,
+		ProposedEscalate, ProposedInformClient, ProposedResubmitDynamic, ProposedRequestCapa, ProposedReverse,
 	}
 }
 
