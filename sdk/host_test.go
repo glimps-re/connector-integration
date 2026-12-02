@@ -7,6 +7,7 @@ import (
 	"regexp/syntax"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-playground/validator/v10"
@@ -27,6 +28,7 @@ func newHostConfigWithNewKeys() HostConfig {
 		},
 		Monitoring: HostMonitoringConfig{
 			DisableFSWatcher: true, MaxTrackedMemory: "256MiB", MaxTrackedDirPercent: 25,
+			ReanalyzePeriod: Duration(168 * time.Hour), StateDB: "/var/lib/gmhost/monitor.db",
 		},
 		Move: HostMoveConfig{Mode: "copy", MinThroughput: "10MiB"},
 	}
@@ -85,6 +87,8 @@ func TestHostConfig_NewKeysValidation(t *testing.T) {
 		{name: "257 skipped patterns", mutate: func(c *HostConfig) { c.FilepathFilter.SkippedPaths = patterns(257, 10) }, wantErr: true},
 		{name: "move mode invalid", mutate: func(c *HostConfig) { c.Move.Mode = "link" }, wantErr: true},
 		{name: "dir percent negative", mutate: func(c *HostConfig) { c.Monitoring.MaxTrackedDirPercent = -1 }, wantErr: true},
+		{name: "reanalyze period negative", mutate: func(c *HostConfig) { c.Monitoring.ReanalyzePeriod = Duration(-time.Hour) }, wantErr: true},
+		{name: "reanalyze period without monitoring.period accepted (host-connector checks it)", mutate: func(c *HostConfig) { c.Monitoring.ReanalyzePeriod = Duration(time.Hour) }},
 		{name: "quarantine format invalid", mutate: func(c *HostConfig) { c.Quarantine.Format = "gz" }, wantErr: true},
 		{name: "dir percent above 100", mutate: func(c *HostConfig) { c.Monitoring.MaxTrackedDirPercent = 101 }, wantErr: true},
 	}
@@ -125,6 +129,9 @@ func TestInitDefault_HostNewKeys(t *testing.T) {
 	if c.WorkDir != "" || c.Monitoring.DisableFSWatcher {
 		t.Errorf("other new keys must default to zero (connector default), got %+v", c)
 	}
+	if c.Monitoring.ReanalyzePeriod != 0 || c.Monitoring.StateDB != "" {
+		t.Errorf("reanalyze_period, state_db = %v, %q; want 0, empty (opt-in)", c.Monitoring.ReanalyzePeriod, c.Monitoring.StateDB)
+	}
 	if c.Move.MinThroughput != "10MiB" {
 		t.Errorf("move.min_throughput = %q, want 10MiB", c.Move.MinThroughput)
 	}
@@ -140,7 +147,7 @@ func TestGetConfigFields_HostExposesNewKeys(t *testing.T) {
 	}
 	got := map[string]ConfigField{}
 	collectFields(fields, "", got)
-	for _, k := range []string{"work_dir", "unanalyzable_policy", "unanalyzable_policy.too_big", "unanalyzable_policy.extract_error", "unanalyzable_policy.analysis_error", "filepath_filter", "filepath_filter.forbidden_paths", "filepath_filter.skipped_paths", "monitoring.disable_fs_watcher", "monitoring.max_tracked_memory", "monitoring.max_tracked_dir_percent", "move.mode", "move.min_throughput"} {
+	for _, k := range []string{"work_dir", "unanalyzable_policy", "unanalyzable_policy.too_big", "unanalyzable_policy.extract_error", "unanalyzable_policy.analysis_error", "filepath_filter", "filepath_filter.forbidden_paths", "filepath_filter.skipped_paths", "monitoring.disable_fs_watcher", "monitoring.max_tracked_memory", "monitoring.max_tracked_dir_percent", "monitoring.reanalyze_period", "monitoring.state_db", "move.mode", "move.min_throughput"} {
 		f, ok := got[k]
 		if !ok || f.Description == "" {
 			t.Errorf("field %q missing or without description", k)
