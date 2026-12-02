@@ -49,6 +49,7 @@ type QualificationEvent struct {
 	ProposedActions []ProposedAction `json:"proposed_actions,omitempty" validate:"dive"`
 	Executions      []Execution      `json:"executions,omitempty"`
 	Error           string           `json:"error,omitempty" desc:"failure reason, for status failed"`
+	Activity        string           `json:"activity,omitempty" desc:"what the agent is doing now, while running (e.g. 'agent : qualification · get_strings'); empty otherwise"`
 }
 
 // InitialVerdict is the GLIMPS Malware verdict before qualification.
