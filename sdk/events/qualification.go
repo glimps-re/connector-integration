@@ -9,7 +9,7 @@ import (
 )
 
 // EventQualificationHandler is implemented by the handlers able to report the
-// result of an agent qualification (connector kind "agent", e.g. PRIM).
+// result of an agent qualification (connector kind "agent", e.g. Levia).
 type EventQualificationHandler interface {
 	NotifyQualification(ctx context.Context, event QualificationEvent) (err error)
 }
@@ -39,7 +39,7 @@ type QualificationEvent struct {
 	// Set once the qualification is concluded (status awaiting_validation or done)
 	Category   QualificationCategory   `json:"category,omitempty" validate:"omitempty,qualification_category"`
 	Confidence QualificationConfidence `json:"confidence,omitempty" validate:"omitempty,qualification_confidence"`
-	Code       string                  `json:"code,omitempty" desc:"code of the PRIM grid: VP-C, VP-P, FP-P, FN-P, DNL, RAS, RC"`
+	Code       string                  `json:"code,omitempty" desc:"code of the Levia grid: VP-C, VP-P, FP-P, FN-P, DNL, RAS, RC"`
 	DecidedBy  DecidedBy               `json:"decided_by,omitempty" desc:"rule (no agent, no token) or agent"`
 	Summary    string                  `json:"summary,omitempty" desc:"one-paragraph conclusion"`
 	Sheet      json.RawMessage         `json:"sheet,omitempty" desc:"full qualification sheet (JSON, schema owned by the agent)"`

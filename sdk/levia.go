@@ -1,52 +1,52 @@
 package sdk
 
-// PrimConfig is the console-managed configuration of the PRIM agent (GLIMPS Malware
+// LeviaConfig is the console-managed configuration of the Levia agent (GLIMPS Malware
 // false positive / false negative qualification). Prompts, detailed rules and LLM
 // gateway routes stay in the agent repository (prim.yaml); only the settings an
 // operator changes day to day live here.
 //
-// PRIM does not embed CommonConnectorConfig: it does not submit files, and the
+// Levia does not embed CommonConnectorConfig: it does not submit files, and the
 // GLIMPS Malware expert API refuses "lite" submission tokens, so it authenticates
 // with a dedicated service account.
-type PrimConfig struct {
+type LeviaConfig struct {
 	GMalwareExpertURL   string `json:"gmalware_expert_url" yaml:"gmalware_expert_url" mapstructure:"gmalware_expert_url" validate:"required,url" desc:"GLIMPS Malware expert API URL (e.g. https://<instance>/api/expert)"`
-	GMalwareUsername    string `json:"gmalware_username" yaml:"gmalware_username" mapstructure:"gmalware_username" validate:"required" desc:"GLIMPS Malware service account dedicated to PRIM (submission tokens are refused by the expert API)"`
+	GMalwareUsername    string `json:"gmalware_username" yaml:"gmalware_username" mapstructure:"gmalware_username" validate:"required" desc:"GLIMPS Malware service account dedicated to Levia (submission tokens are refused by the expert API)"`
 	GMalwarePassword    string `json:"gmalware_password,omitempty" yaml:"gmalware_password" mapstructure:"gmalware_password" password:"true" validate:"required" desc:"Password of the GLIMPS Malware service account"`
 	GMalwareNoCertCheck bool   `json:"gmalware_no_cert_check" yaml:"gmalware_no_cert_check" mapstructure:"gmalware_no_cert_check" desc:"Disable certificate check for GLIMPS Malware"`
 
 	LLMGatewayURL string `json:"llm_gateway_url" yaml:"llm_gateway_url" mapstructure:"llm_gateway_url" validate:"omitempty,url" desc:"LLM gateway URL (Anthropic format). Leave empty to call the Anthropic API directly"`
-	LLMGatewayKey string `json:"llm_gateway_key,omitempty" yaml:"llm_gateway_key" mapstructure:"llm_gateway_key" password:"true" desc:"Virtual key of PRIM on the LLM gateway"`
-	// Without gateway (J0), PRIM calls the Anthropic API directly with this key. It is stored encrypted by the
+	LLMGatewayKey string `json:"llm_gateway_key,omitempty" yaml:"llm_gateway_key" mapstructure:"llm_gateway_key" password:"true" desc:"Virtual key of Levia on the LLM gateway"`
+	// Without gateway (J0), Levia calls the Anthropic API directly with this key. It is stored encrypted by the
 	// console like the other connector secrets and pushed to the agent with its config.
 	AnthropicAPIKey string `json:"anthropic_api_key,omitempty" yaml:"anthropic_api_key" mapstructure:"anthropic_api_key" password:"true" desc:"Anthropic API key (Console key), used only when no LLM gateway URL is set"`
 	// Development only: a Claude subscription token (claude setup-token) instead of an API key. It uses the
 	// subscription of the person who created it and its usage limits; costs are estimates, not billed.
 	ClaudeOAuthToken string `json:"claude_oauth_token,omitempty" yaml:"claude_oauth_token" mapstructure:"claude_oauth_token" password:"true" desc:"Development only: Claude subscription token from 'claude setup-token'. Takes precedence over AnthropicAPIKey; leave empty in production"`
 
-	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), PRIM itself (autonomous) or both"`
+	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
 
-	Actions        PrimActionsConfig  `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
-	Rules          PrimRulesConfig    `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
-	FalseNegatives PrimFNSearchConfig `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
-	Models         PrimModelsConfig   `json:"models" yaml:"models" mapstructure:"models" desc:"Logical model name used at each step (as exposed by the LLM gateway)"`
-	Budgets        PrimBudgetsConfig  `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
+	Actions        LeviaActionsConfig  `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
+	Rules          LeviaRulesConfig    `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
+	FalseNegatives LeviaFNSearchConfig `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
+	Models         LeviaModelsConfig   `json:"models" yaml:"models" mapstructure:"models" desc:"Logical model name used at each step (as exposed by the LLM gateway)"`
+	Budgets        LeviaBudgetsConfig  `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
 	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" reconfigurable:"false" desc:"Number of qualifications processed in parallel (restart required)"`
 	Debug   bool `json:"debug" yaml:"debug" mapstructure:"debug" desc:"Enable debug log"`
 }
 
-type PrimActionsConfig struct {
-	FalsePositive string `json:"false_positive" yaml:"false_positive" mapstructure:"false_positive" validate:"required,oneof=validation autonomous" desc:"Restoring a false positive: wait for an analyst (validation) or let PRIM act on high-confidence conclusions (autonomous)"`
-	FalseNegative string `json:"false_negative" yaml:"false_negative" mapstructure:"false_negative" validate:"required,oneof=validation autonomous" desc:"Reporting a false negative: wait for an analyst (validation) or let PRIM act on high-confidence conclusions (autonomous)"`
+type LeviaActionsConfig struct {
+	FalsePositive string `json:"false_positive" yaml:"false_positive" mapstructure:"false_positive" validate:"required,oneof=validation autonomous" desc:"Restoring a false positive: wait for an analyst (validation) or let Levia act on high-confidence conclusions (autonomous)"`
+	FalseNegative string `json:"false_negative" yaml:"false_negative" mapstructure:"false_negative" validate:"required,oneof=validation autonomous" desc:"Reporting a false negative: wait for an analyst (validation) or let Levia act on high-confidence conclusions (autonomous)"`
 }
 
-type PrimRulesConfig struct {
+type LeviaRulesConfig struct {
 	TPIgnoreScoreMin int `json:"tp_ignore_score_min" yaml:"tp_ignore_score_min" mapstructure:"tp_ignore_score_min" validate:"min=0,max=1000" desc:"GLIMPS Malware score at or above which a malicious verdict with concordant strong sources is kept without the agent (TP ignored)"`
 	TNIgnoreScoreMax int `json:"tn_ignore_score_max" yaml:"tn_ignore_score_max" mapstructure:"tn_ignore_score_max" validate:"min=0,max=1000" desc:"GLIMPS Malware score at or below which a clean verdict is kept without the agent (TN ignored)"`
 }
 
-type PrimFNSearchConfig struct {
+type LeviaFNSearchConfig struct {
 	Enabled  bool `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Periodically search GLIMPS Malware for false negative candidates"`
 	ScoreMin int  `json:"score_min" yaml:"score_min" mapstructure:"score_min" validate:"min=-2000,max=1000" desc:"Lowest score of a candidate analysis"`
 	ScoreMax int  `json:"score_max" yaml:"score_max" mapstructure:"score_max" validate:"min=-2000,max=1000,gtefield=ScoreMin" desc:"Highest score of a candidate analysis"`
@@ -54,24 +54,24 @@ type PrimFNSearchConfig struct {
 	Period Duration `json:"period" yaml:"period" mapstructure:"period" validate:"min=3600000000000,max=2592000000000000" desc:"How far back to search, from 1h to 720h (e.g. '24h')"`
 	// Frequency bounds: 5m (300000000000 ns) to 24h (86400000000000 ns)
 	Frequency     Duration `json:"frequency" yaml:"frequency" mapstructure:"frequency" validate:"min=300000000000,max=86400000000000" desc:"Interval between two searches, from 5m to 24h (e.g. '1h'); applied from the next search"`
-	Submitters    []string `json:"submitters" yaml:"submitters" mapstructure:"submitters" desc:"GLIMPS Malware submitters to watch (one submission token per managed connector); empty: every analysis the PRIM account can see"`
+	Submitters    []string `json:"submitters" yaml:"submitters" mapstructure:"submitters" desc:"GLIMPS Malware submitters to watch (one submission token per managed connector); empty: every analysis the Levia account can see"`
 	MaxCandidates int      `json:"max_candidates" yaml:"max_candidates" mapstructure:"max_candidates" validate:"min=1,max=200" desc:"Maximum number of candidates queued by one search"`
 }
 
-type PrimModelsConfig struct {
+type LeviaModelsConfig struct {
 	Extraction    string `json:"extraction" yaml:"extraction" mapstructure:"extraction" validate:"required" desc:"Model used to extract facts from the analysis (e.g. claude-haiku)"`
 	Qualification string `json:"qualification" yaml:"qualification" mapstructure:"qualification" validate:"required" desc:"Model used to qualify the analysis (e.g. claude-sonnet)"`
 	Reverse       string `json:"reverse" yaml:"reverse" mapstructure:"reverse" validate:"required" desc:"Model used for reverse engineering and unresolved doubts (e.g. claude-opus)"`
 }
 
-type PrimBudgetsConfig struct {
+type LeviaBudgetsConfig struct {
 	MaxCostUSDPerAnalysis float64  `json:"max_cost_usd_per_analysis" yaml:"max_cost_usd_per_analysis" mapstructure:"max_cost_usd_per_analysis" validate:"gt=0" desc:"Maximum LLM cost of one qualification, in USD"`
 	MaxCostUSDPerDay      float64  `json:"max_cost_usd_per_day" yaml:"max_cost_usd_per_day" mapstructure:"max_cost_usd_per_day" validate:"gt=0" desc:"Maximum LLM cost per day, in USD; beyond it qualifications stay queued"`
 	MaxTurns              int      `json:"max_turns" yaml:"max_turns" mapstructure:"max_turns" validate:"min=1" desc:"Maximum number of agent turns per qualification"`
 	Timeout               Duration `json:"timeout" yaml:"timeout" mapstructure:"timeout" desc:"Maximum duration of one qualification (e.g. '20m')"`
 }
 
-func (c *PrimConfig) Strip() any {
+func (c *LeviaConfig) Strip() any {
 	cc := *c
 	cc.GMalwarePassword = ""
 	cc.LLMGatewayKey = ""

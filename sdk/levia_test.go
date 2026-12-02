@@ -9,20 +9,20 @@ import (
 	"github.com/glimps-re/connector-integration/sdk/events"
 )
 
-func TestPrimConnectorType(t *testing.T) {
+func TestLeviaConnectorType(t *testing.T) {
 	loader, err := NewConnectorsTypesLoader(false)
 	if err != nil {
 		t.Fatalf("NewConnectorsTypesLoader() error = %v", err)
 	}
-	prim, err := loader.GetConnectorType(PrimKey)
+	levia, err := loader.GetConnectorType(LeviaKey)
 	if err != nil {
-		t.Fatalf("GetConnectorType(prim) error = %v", err)
+		t.Fatalf("GetConnectorType(levia) error = %v", err)
 	}
-	if prim.Kind != KindAgent {
-		t.Errorf("prim kind = %q, want %q", prim.Kind, KindAgent)
+	if levia.Kind != KindAgent {
+		t.Errorf("levia kind = %q, want %q", levia.Kind, KindAgent)
 	}
-	if !prim.DockerCompose || prim.Logo == "" {
-		t.Errorf("prim docker compose = %v, logo set = %v, want both", prim.DockerCompose, prim.Logo != "")
+	if !levia.DockerCompose || levia.Logo == "" {
+		t.Errorf("levia docker compose = %v, logo set = %v, want both", levia.DockerCompose, levia.Logo != "")
 	}
 	host, err := loader.GetConnectorType(HostKey)
 	if err != nil {
@@ -33,7 +33,7 @@ func TestPrimConnectorType(t *testing.T) {
 	}
 
 	fields := map[string]ConfigField{}
-	for _, f := range prim.Configs {
+	for _, f := range levia.Configs {
 		fields[f.Key] = f
 	}
 	if f := fields["gmalware_password"]; !f.Password || !f.Required {
@@ -57,35 +57,35 @@ func TestPrimConnectorType(t *testing.T) {
 	}
 }
 
-func TestPrimConfig(t *testing.T) {
-	valid := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc-prim","gmalware_password":"secret","llm_gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth"}`
+func TestLeviaConfig(t *testing.T) {
+	valid := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc-levia","gmalware_password":"secret","llm_gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth"}`
 	t.Run("defaults are valid once the account is set", func(t *testing.T) {
-		config, err := BindAndValidateConfig(PrimKey, json.RawMessage(valid))
+		config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(valid))
 		if err != nil {
 			t.Fatalf("BindAndValidateConfig() error = %v", err)
 		}
-		stripped, ok := config.(ConfigStripper).Strip().(PrimConfig)
+		stripped, ok := config.(ConfigStripper).Strip().(LeviaConfig)
 		if !ok {
-			t.Fatal("Strip() must return a PrimConfig")
+			t.Fatal("Strip() must return a LeviaConfig")
 		}
 		if stripped.GMalwarePassword != "" || stripped.LLMGatewayKey != "" || stripped.AnthropicAPIKey != "" || stripped.ClaudeOAuthToken != "" {
 			t.Errorf("Strip() kept a secret: %+v", stripped)
 		}
-		if p, _ := config.(*PrimConfig); p.GMalwarePassword != "secret" {
+		if p, _ := config.(*LeviaConfig); p.GMalwarePassword != "secret" {
 			t.Error("Strip() must not modify the original config")
 		}
 	})
 	t.Run("missing account", func(t *testing.T) {
-		if _, err := BindAndValidateConfig(PrimKey, json.RawMessage(`{"gmalware_expert_url":"https://gmalware.example"}`)); err == nil {
+		if _, err := BindAndValidateConfig(LeviaKey, json.RawMessage(`{"gmalware_expert_url":"https://gmalware.example"}`)); err == nil {
 			t.Error("BindAndValidateConfig() want error")
 		}
 	})
 	t.Run("invalid trigger", func(t *testing.T) {
-		config, err := BindAndValidateConfig(PrimKey, json.RawMessage(valid))
+		config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(valid))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = PatchConfig(PrimKey, config, json.RawMessage(`{"trigger":"sometimes"}`)); err == nil {
+		if _, err = PatchConfig(LeviaKey, config, json.RawMessage(`{"trigger":"sometimes"}`)); err == nil {
 			t.Error("PatchConfig() want error")
 		}
 	})

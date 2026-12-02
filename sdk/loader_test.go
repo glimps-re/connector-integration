@@ -21,7 +21,7 @@ func TestNewConnectorsTypesLoader(t *testing.T) {
 				ICAPKey:       true,
 				SharepointKey: true,
 				HostKey:       true,
-				PrimKey:       true,
+				LeviaKey:      true,
 			},
 		},
 	}

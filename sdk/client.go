@@ -78,7 +78,7 @@ type Connector interface {
 	Status() (status ConnectorStatus)
 }
 
-// Agent is implemented by the connectors of kind "agent" (e.g. PRIM) in
+// Agent is implemented by the connectors of kind "agent" (e.g. Levia) in
 // addition to Connector. Qualify and ResolveAction must return quickly: the
 // work runs asynchronously and its outcome is reported with
 // events.QualificationEvent.

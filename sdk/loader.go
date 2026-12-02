@@ -32,7 +32,7 @@ const (
 	ICAPKey       = "icap"
 	SharepointKey = "sharepoint"
 	HostKey       = "host"
-	PrimKey       = "prim"
+	LeviaKey      = "levia"
 
 	connectorsFolderName = "connectors"
 	helmFolderName       = "helm"
@@ -91,7 +91,7 @@ type ConnectorType struct {
 
 // ConnectorKind separates the connectors, which watch a source (files, emails,
 // URLs) and report mitigations, from the agents, which qualify what the
-// connectors report (e.g. PRIM).
+// connectors report (e.g. Levia).
 type ConnectorKind string
 
 const (
@@ -158,7 +158,7 @@ const (
 // These configs should contain directly a list of fields (no nested struct) whose name
 // are explicit enough (because their name are currently used as displayed name by the frontend).
 type ConnectorConfig interface {
-	DummyConfig | M365Config | ICAPConfig | SharepointConfig | HostConfig | PrimConfig
+	DummyConfig | M365Config | ICAPConfig | SharepointConfig | HostConfig | LeviaConfig
 }
 
 // Connector *Config must satisfy this interface if it needs to lint some secrets
@@ -686,19 +686,19 @@ func InitDefault(connectorType string) (config any, err error) {
 			RecursiveExtractMaxFiles: 10000,
 			Paths:                    []string{},
 		}
-	case PrimKey:
-		config = &PrimConfig{
+	case LeviaKey:
+		config = &LeviaConfig{
 			Trigger:          "manual",
 			SourceConnectors: []string{},
-			Actions: PrimActionsConfig{
+			Actions: LeviaActionsConfig{
 				FalsePositive: "validation",
 				FalseNegative: "validation",
 			},
-			Rules: PrimRulesConfig{
+			Rules: LeviaRulesConfig{
 				TPIgnoreScoreMin: 1000,
 				TNIgnoreScoreMax: 0,
 			},
-			FalseNegatives: PrimFNSearchConfig{
+			FalseNegatives: LeviaFNSearchConfig{
 				ScoreMin:      0,
 				ScoreMax:      499,
 				Period:        Duration(24 * time.Hour),
@@ -706,12 +706,12 @@ func InitDefault(connectorType string) (config any, err error) {
 				Submitters:    []string{},
 				MaxCandidates: 20,
 			},
-			Models: PrimModelsConfig{
+			Models: LeviaModelsConfig{
 				Extraction:    "claude-haiku",
 				Qualification: "claude-sonnet",
 				Reverse:       "claude-opus",
 			},
-			Budgets: PrimBudgetsConfig{
+			Budgets: LeviaBudgetsConfig{
 				MaxCostUSDPerAnalysis: 2,
 				MaxCostUSDPerDay:      20,
 				MaxTurns:              60,
@@ -797,8 +797,8 @@ func PatchConfig(connectorType string, rawActualConfig any, rawConfig json.RawMe
 			return
 		}
 		config = actualConfig
-	case PrimKey:
-		actualConfig, ok := rawActualConfig.(*PrimConfig)
+	case LeviaKey:
+		actualConfig, ok := rawActualConfig.(*LeviaConfig)
 		if !ok {
 			err = errors.New("invalid config")
 			return

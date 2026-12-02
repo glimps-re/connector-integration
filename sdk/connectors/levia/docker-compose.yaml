@@ -1,13 +1,13 @@
-name: prim
+name: levia
 services:
-  prim-agent:
-    image: glimpsre/prim-agent:latest
+  levia-agent:
+    image: glimpsre/levia-agent:latest
     restart: unless-stopped
     environment:
       CONSOLE_URL: {{ .URL }}
       CONSOLE_API_KEY: {{ .APIKey }}
       CONSOLE_API_INSECURE: {{ .Insecure }}
     volumes:
-      - prim-work:/var/lib/prim
+      - levia-work:/var/lib/levia
 volumes:
-  prim-work:
+  levia-work:

@@ -1,21 +1,21 @@
-name: PRIM
+name: Levia
 kind: agent
 description: |
-  Qualification agent (levée de doute) for GLIMPS Malware verdicts. PRIM reviews the mitigations reported by the
+  Qualification agent (levée de doute) for GLIMPS Malware verdicts. Levia reviews the mitigations reported by the
   connectors and the low-score analyses, decides whether each verdict is a true or false positive / negative,
   and proposes the resulting actions (restore, report to GLIMPS, escalate).
 setup_steps:
   - name: Create a GLIMPS Malware service account
     description: |
-      PRIM reads analyses through the GLIMPS Malware expert API, which refuses submission tokens.
-      Create a user dedicated to PRIM (not an analyst account) and fill `GMalwareUsername` and `GMalwarePassword`.
-  - name: Give PRIM access to its models
+      Levia reads analyses through the GLIMPS Malware expert API, which refuses submission tokens.
+      Create a user dedicated to Levia (not an analyst account) and fill `GMalwareUsername` and `GMalwarePassword`.
+  - name: Give Levia access to its models
     description: |
       Either call the Anthropic API directly: fill `AnthropicAPIKey` with an Anthropic Console API key
       (a claude.ai account does not work for an application).
 
       Or go through an LLM gateway (LiteLLM, Anthropic format) that holds the Anthropic and kitt keys: create a
-      virtual key for PRIM on the gateway and fill `LLMGatewayURL` and `LLMGatewayKey`. The gateway is used
+      virtual key for Levia on the gateway and fill `LLMGatewayURL` and `LLMGatewayKey`. The gateway is used
       whenever `LLMGatewayURL` is set.
 
       During development only, `ClaudeOAuthToken` (from `claude setup-token`) can replace the API key: it uses
@@ -23,7 +23,7 @@ setup_steps:
 
       Keys are stored encrypted by the console and pushed to the agent with its configuration.
 launch_steps:
-  - name: Launch PRIM
+  - name: Launch Levia
     description: |
       Download the docker compose file and start it on a Linux host that can reach GLIMPS Malware and the LLM gateway:
 

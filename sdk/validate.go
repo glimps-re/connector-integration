@@ -17,7 +17,7 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-var validConnectorTypes = []string{DummyKey, M365Key, ICAPKey, SharepointKey, HostKey, PrimKey}
+var validConnectorTypes = []string{DummyKey, M365Key, ICAPKey, SharepointKey, HostKey, LeviaKey}
 
 // ConnectorKindTag is the validator tag validating a ConnectorKind.
 const ConnectorKindTag = "connector_kind"
