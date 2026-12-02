@@ -42,18 +42,18 @@ type LeviaActionsConfig struct {
 }
 
 type LeviaRulesConfig struct {
-	TPIgnoreScoreMin int `json:"tp_ignore_score_min" yaml:"tp_ignore_score_min" mapstructure:"tp_ignore_score_min" validate:"min=0,max=1000" desc:"GLIMPS Malware score at or above which a malicious verdict with concordant strong sources is kept without the agent (TP ignored)"`
-	TNIgnoreScoreMax int `json:"tn_ignore_score_max" yaml:"tn_ignore_score_max" mapstructure:"tn_ignore_score_max" validate:"min=0,max=1000" desc:"GLIMPS Malware score at or below which a clean verdict is kept without the agent (TN ignored)"`
+	TPIgnoreScoreMin int `json:"tp_ignore_score_min" yaml:"tp_ignore_score_min" mapstructure:"tp_ignore_score_min" validate:"min=0,max=10000" desc:"GLIMPS Malware score at or above which a malicious verdict with concordant strong sources is kept without the agent (TP ignored)"`
+	TNIgnoreScoreMax int `json:"tn_ignore_score_max" yaml:"tn_ignore_score_max" mapstructure:"tn_ignore_score_max" validate:"min=0,max=10000" desc:"GLIMPS Malware score at or below which a clean verdict is kept without the agent (TN ignored)"`
 }
 
 type LeviaFNSearchConfig struct {
 	Enabled  bool `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Periodically search GLIMPS Malware for false negative candidates"`
-	ScoreMin int  `json:"score_min" yaml:"score_min" mapstructure:"score_min" validate:"min=-2000,max=1000" desc:"Lowest score of a candidate analysis"`
-	ScoreMax int  `json:"score_max" yaml:"score_max" mapstructure:"score_max" validate:"min=-2000,max=1000,gtefield=ScoreMin" desc:"Highest score of a candidate analysis"`
+	ScoreMin int  `json:"score_min" yaml:"score_min" mapstructure:"score_min" validate:"min=-2000,max=10000" desc:"Lowest score of a candidate analysis"`
+	ScoreMax int  `json:"score_max" yaml:"score_max" mapstructure:"score_max" validate:"min=-2000,max=10000,gtefield=ScoreMin" desc:"Highest score of a candidate analysis"`
 	// Period bounds: 1h (3600000000000 ns) to 30 days (2592000000000000 ns)
 	Period Duration `json:"period" yaml:"period" mapstructure:"period" validate:"min=3600000000000,max=2592000000000000" desc:"How far back to search, from 1h to 720h (e.g. '24h')"`
-	// Frequency bounds: 5m (300000000000 ns) to 24h (86400000000000 ns)
-	Frequency     Duration `json:"frequency" yaml:"frequency" mapstructure:"frequency" validate:"min=300000000000,max=86400000000000" desc:"Interval between two searches, from 5m to 24h (e.g. '1h'); applied from the next search"`
+	// Frequency bounds: 1m (60000000000 ns) to 24h (86400000000000 ns)
+	Frequency     Duration `json:"frequency" yaml:"frequency" mapstructure:"frequency" validate:"min=60000000000,max=86400000000000" desc:"Interval between two searches, from 1m to 24h (e.g. '1h'); applied from the next search"`
 	Submitters    []string `json:"submitters" yaml:"submitters" mapstructure:"submitters" desc:"GLIMPS Malware submitters to watch (one submission token per managed connector); empty: every analysis the Levia account can see"`
 	MaxCandidates int      `json:"max_candidates" yaml:"max_candidates" mapstructure:"max_candidates" validate:"min=1,max=200" desc:"Maximum number of candidates queued by one search"`
 }
