@@ -694,6 +694,12 @@ func InitDefault(connectorType string) (config any, err error) {
 				FalsePositive: "validation",
 				FalseNegative: "validation",
 			},
+			Deepening: LeviaDeepeningConfig{
+				Mode:             "validation",
+				TargetConfidence: "high",
+				MaxRounds:        3,
+				MaxCostUSD:       5,
+			},
 			Rules: LeviaRulesConfig{
 				TPIgnoreScoreMin: 1000,
 				TNIgnoreScoreMax: 0,

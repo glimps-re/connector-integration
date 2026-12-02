@@ -26,11 +26,12 @@ type LeviaConfig struct {
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
 
-	Actions        LeviaActionsConfig  `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
-	Rules          LeviaRulesConfig    `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
-	FalseNegatives LeviaFNSearchConfig `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
-	Models         LeviaModelsConfig   `json:"models" yaml:"models" mapstructure:"models" desc:"Logical model name used at each step (as exposed by the LLM gateway)"`
-	Budgets        LeviaBudgetsConfig  `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
+	Actions        LeviaActionsConfig   `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
+	Deepening      LeviaDeepeningConfig `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
+	Rules          LeviaRulesConfig     `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
+	FalseNegatives LeviaFNSearchConfig  `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
+	Models         LeviaModelsConfig    `json:"models" yaml:"models" mapstructure:"models" desc:"Logical model name used at each step (as exposed by the LLM gateway)"`
+	Budgets        LeviaBudgetsConfig   `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
 	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" reconfigurable:"false" desc:"Number of qualifications processed in parallel (restart required)"`
 	Debug   bool `json:"debug" yaml:"debug" mapstructure:"debug" desc:"Enable debug log"`
@@ -39,6 +40,15 @@ type LeviaConfig struct {
 type LeviaActionsConfig struct {
 	FalsePositive string `json:"false_positive" yaml:"false_positive" mapstructure:"false_positive" validate:"required,oneof=validation autonomous" desc:"Restoring a false positive: wait for an analyst (validation) or let Levia act on high-confidence conclusions (autonomous)"`
 	FalseNegative string `json:"false_negative" yaml:"false_negative" mapstructure:"false_negative" validate:"required,oneof=validation autonomous" desc:"Reporting a false negative: wait for an analyst (validation) or let Levia act on high-confidence conclusions (autonomous)"`
+}
+
+// LeviaDeepeningConfig lets Levia chain its own deepening proposals (resubmission, capa, targeted reverse)
+// until its conclusion reaches the target confidence, within a number of rounds and a total cost.
+type LeviaDeepeningConfig struct {
+	Mode             string  `json:"mode" yaml:"mode" mapstructure:"mode" validate:"omitempty,oneof=validation until_confident" desc:"validation (default): each deepening waits for an analyst; until_confident: Levia runs its deepening proposals itself until its conclusion reaches the target confidence"`
+	TargetConfidence string  `json:"target_confidence" yaml:"target_confidence" mapstructure:"target_confidence" validate:"omitempty,oneof=medium high" desc:"Confidence at which Levia stops deepening and closes the case (until_confident mode, default high)"`
+	MaxRounds        int     `json:"max_rounds" yaml:"max_rounds" mapstructure:"max_rounds" validate:"min=0,max=10" desc:"Maximum number of automatic deepening sessions per qualification (0: default 3)"`
+	MaxCostUSD       float64 `json:"max_cost_usd" yaml:"max_cost_usd" mapstructure:"max_cost_usd" validate:"gte=0" desc:"Maximum total LLM cost of one qualification, all sessions included, beyond which Levia stops deepening (USD, 0: default 5)"`
 }
 
 type LeviaRulesConfig struct {
