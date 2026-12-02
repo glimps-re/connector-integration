@@ -85,6 +85,7 @@ type Connector interface {
 type Agent interface {
 	Qualify(ctx context.Context, content QualifyActionContent) (err error)
 	ResolveAction(ctx context.Context, content ResolveActionContent) (err error)
+	Deepen(ctx context.Context, content DeepenActionContent) (err error)
 }
 
 type HTTPError struct {
@@ -224,7 +225,7 @@ func (c ConnectorManagerClient) Start(ctx context.Context, connector Connector) 
 					taskError = fmt.Sprintf("error restoring element %s, error: %s\n", restoreAction.ID, err.Error())
 					logger.Error(taskError)
 				}
-			case ActionQualify, ActionResolveAction:
+			case ActionQualify, ActionResolveAction, ActionDeepen:
 				taskError = c.handleAgentTask(ctx, connector, task)
 			default:
 				taskError = fmt.Sprintf("error unsupported task action %q", task.Action)
@@ -279,6 +280,17 @@ func (c ConnectorManagerClient) handleAgentTask(ctx context.Context, connector C
 		}
 		if err = agent.ResolveAction(ctx, content); err != nil {
 			return fmt.Sprintf("error resolving action %s, error: %v", content.ActionID, err)
+		}
+	case ActionDeepen:
+		content := DeepenActionContent{}
+		if err = json.Unmarshal(task.Content, &content); err != nil {
+			return fmt.Sprintf("error reading deepen task, error: %v", err)
+		}
+		if err = v.Validate(content); err != nil {
+			return fmt.Sprintf("error invalid deepen task, error: %v", err)
+		}
+		if err = agent.Deepen(ctx, content); err != nil {
+			return fmt.Sprintf("error deepening qualification %s, error: %v", content.QualificationID, err)
 		}
 	}
 	return

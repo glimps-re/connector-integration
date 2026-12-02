@@ -31,10 +31,12 @@ const (
 	// Agent actions (connector kind "agent")
 	ActionQualify       ActionType = "qualify"
 	ActionResolveAction ActionType = "resolve-action"
+	// an analyst asks for a deepening (reverse, capa, dynamic analysis) the agent did not propose
+	ActionDeepen ActionType = "deepen"
 )
 
 func (ActionType) Values() []ActionType {
-	return []ActionType{ActionUpdateConfig, ActionStop, ActionStart, ActionRestore, ActionQualify, ActionResolveAction}
+	return []ActionType{ActionUpdateConfig, ActionStop, ActionStart, ActionRestore, ActionQualify, ActionResolveAction, ActionDeepen}
 }
 
 // TaskActionTag is the validator tag validating an ActionType.
@@ -77,6 +79,17 @@ type ResolveActionContent struct {
 	Decision        Decision `json:"decision" validate:"required,decision"`
 	Author          string   `json:"author"`
 	Comment         string   `json:"comment,omitempty"`
+}
+
+// DeepenActionContent asks an agent to run a deepening action on a concluded qualification, approved by the
+// analyst who requested it. The manager has already added the action (status approved) to the qualification.
+type DeepenActionContent struct {
+	QualificationID string                    `json:"qualification_id" validate:"required"`
+	ActionID        string                    `json:"action_id" validate:"required"`
+	Type            events.ProposedActionType `json:"type" validate:"required,oneof=resubmit_dynamic request_capa reverse"`
+	Target          string                    `json:"target,omitempty" desc:"e.g. function addresses, file of the tree"`
+	Reason          string                    `json:"reason,omitempty" desc:"the question the deepening must answer"`
+	Author          string                    `json:"author"`
 }
 
 type Decision string
