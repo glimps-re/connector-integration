@@ -42,6 +42,9 @@ func TestPrimConnectorType(t *testing.T) {
 	if f := fields["trigger"]; len(f.Enum) != 3 {
 		t.Errorf("trigger enum = %v, want manual autonomous both", f.Enum)
 	}
+	if f := fields["anthropic_api_key"]; !f.Password || f.Required {
+		t.Errorf("anthropic_api_key = %+v, want an optional password field", f)
+	}
 	if f := fields["workers"]; f.Reconfigurable {
 		t.Error("workers must not be reconfigurable")
 	}
@@ -55,7 +58,7 @@ func TestPrimConnectorType(t *testing.T) {
 }
 
 func TestPrimConfig(t *testing.T) {
-	valid := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc-prim","gmalware_password":"secret","llm_gateway_key":"sk-virtual"}`
+	valid := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc-prim","gmalware_password":"secret","llm_gateway_key":"sk-virtual","anthropic_api_key":"sk-ant"}`
 	t.Run("defaults are valid once the account is set", func(t *testing.T) {
 		config, err := BindAndValidateConfig(PrimKey, json.RawMessage(valid))
 		if err != nil {
@@ -65,7 +68,7 @@ func TestPrimConfig(t *testing.T) {
 		if !ok {
 			t.Fatal("Strip() must return a PrimConfig")
 		}
-		if stripped.GMalwarePassword != "" || stripped.LLMGatewayKey != "" {
+		if stripped.GMalwarePassword != "" || stripped.LLMGatewayKey != "" || stripped.AnthropicAPIKey != "" {
 			t.Errorf("Strip() kept a secret: %+v", stripped)
 		}
 		if p, _ := config.(*PrimConfig); p.GMalwarePassword != "secret" {

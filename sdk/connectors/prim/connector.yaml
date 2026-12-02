@@ -9,11 +9,16 @@ setup_steps:
     description: |
       PRIM reads analyses through the GLIMPS Malware expert API, which refuses submission tokens.
       Create a user dedicated to PRIM (not an analyst account) and fill `GMalwareUsername` and `GMalwarePassword`.
-  - name: Prepare the LLM gateway
+  - name: Give PRIM access to its models
     description: |
-      PRIM calls its models through an LLM gateway (LiteLLM, Anthropic format) that holds the Anthropic and kitt keys.
-      Create a virtual key for PRIM on the gateway and fill `LLMGatewayURL` and `LLMGatewayKey`.
-      The Anthropic and kitt keys never go into the console.
+      Either call the Anthropic API directly: fill `AnthropicAPIKey` with an Anthropic Console API key
+      (a claude.ai account does not work for an application).
+
+      Or go through an LLM gateway (LiteLLM, Anthropic format) that holds the Anthropic and kitt keys: create a
+      virtual key for PRIM on the gateway and fill `LLMGatewayURL` and `LLMGatewayKey`. The gateway is used
+      whenever `LLMGatewayURL` is set.
+
+      Keys are stored encrypted by the console and pushed to the agent with its configuration.
 launch_steps:
   - name: Launch PRIM
     description: |

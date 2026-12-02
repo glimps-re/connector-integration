@@ -16,6 +16,9 @@ type PrimConfig struct {
 
 	LLMGatewayURL string `json:"llm_gateway_url" yaml:"llm_gateway_url" mapstructure:"llm_gateway_url" validate:"omitempty,url" desc:"LLM gateway URL (Anthropic format). Leave empty to call the Anthropic API directly"`
 	LLMGatewayKey string `json:"llm_gateway_key,omitempty" yaml:"llm_gateway_key" mapstructure:"llm_gateway_key" password:"true" desc:"Virtual key of PRIM on the LLM gateway"`
+	// Without gateway (J0), PRIM calls the Anthropic API directly with this key. It is stored encrypted by the
+	// console like the other connector secrets and pushed to the agent with its config.
+	AnthropicAPIKey string `json:"anthropic_api_key,omitempty" yaml:"anthropic_api_key" mapstructure:"anthropic_api_key" password:"true" desc:"Anthropic API key (Console key), used only when no LLM gateway URL is set"`
 
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), PRIM itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
@@ -65,5 +68,6 @@ func (c *PrimConfig) Strip() any {
 	cc := *c
 	cc.GMalwarePassword = ""
 	cc.LLMGatewayKey = ""
+	cc.AnthropicAPIKey = ""
 	return cc
 }
