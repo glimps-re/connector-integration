@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+* Connector kind: `kind` (`connector` or `agent`) in connector type descriptors, defaults to `connector`
+* PRIM connector type (`prim`, kind `agent`): `PrimConfig`, descriptor, docker compose, logo
+* Agent task actions `qualify` (`QualifyActionContent`) and `resolve-action` (`ResolveActionContent`), dispatched to connectors implementing the optional `Agent` interface
+* `qualification` event (`events.QualificationEvent`) with categories, confidence, proposed actions and executions; `Handler.NotifyQualification`
+* Config fields of type `float64` are exposed as `number`
+
+### Changed
+
+* Task with an unknown action is acked with an error instead of silently ignored
+
 ## [v0.9.1]
 
 ### Changed

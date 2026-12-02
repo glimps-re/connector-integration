@@ -3,6 +3,7 @@ package sdk
 import (
 	"encoding/json"
 
+	"github.com/glimps-re/connector-integration/sdk/events"
 	"github.com/glimps-re/connector-integration/sdk/validation"
 )
 
@@ -27,10 +28,13 @@ const (
 	ActionStop         ActionType = "stop"
 	ActionStart        ActionType = "start"
 	ActionRestore      ActionType = "restore"
+	// Agent actions (connector kind "agent")
+	ActionQualify       ActionType = "qualify"
+	ActionResolveAction ActionType = "resolve-action"
 )
 
 func (ActionType) Values() []ActionType {
-	return []ActionType{ActionUpdateConfig, ActionStop, ActionStart, ActionRestore}
+	return []ActionType{ActionUpdateConfig, ActionStop, ActionStart, ActionRestore, ActionQualify, ActionResolveAction}
 }
 
 // TaskActionTag is the validator tag validating an ActionType.
@@ -42,6 +46,55 @@ func (ActionType) Validation() validation.EnumValidation {
 
 type RestoreActionContent struct {
 	ID string `json:"id" desc:"required"`
+}
+
+// QualifyActionContent asks an agent to qualify (lever le doute sur) an element
+// mitigated by a source connector. The manager creates the qualification
+// (status pending) before sending the task; the agent reports on it with
+// QualificationEvent under the same QualificationID.
+type QualifyActionContent struct {
+	QualificationID   string                      `json:"qualification_id" validate:"required" desc:"required, created by the manager"`
+	SourceConnectorID string                      `json:"source_connector_id" validate:"required" desc:"required, connector that reported the mitigation"`
+	ElementID         string                      `json:"element_id" validate:"required" desc:"required, mitigated element (as in the mitigation event)"`
+	InfoType          events.MitigationInfoType   `json:"info_type" validate:"omitempty,mitigation_infotype"`
+	Reason            events.MitigationReason     `json:"reason" validate:"omitempty,mitigation_reason"`
+	MitigationAction  events.MitigationAction     `json:"mitigation_action" validate:"omitempty,mitigation_action"`
+	SHA256            string                      `json:"sha256" validate:"required" desc:"required, sha256 of the file carrying the verdict"`
+	SID               string                      `json:"sid,omitempty" desc:"optional, GLIMPS Malware analysis id when known"`
+	GMalwareURLs      []string                    `json:"gmalware_urls,omitempty"`
+	Malwares          []string                    `json:"malwares,omitempty"`
+	Filename          string                      `json:"filename,omitempty"`
+	Trigger           events.QualificationTrigger `json:"trigger" validate:"required,qualification_trigger"`
+	RequestedBy       string                      `json:"requested_by,omitempty" desc:"user who clicked, for a manual trigger"`
+}
+
+// ResolveActionContent forwards an analyst decision on an action proposed by an
+// agent. When the decision approves a restore, the manager itself sends the
+// restore task to the source connector: an agent never drives other connectors.
+type ResolveActionContent struct {
+	QualificationID string   `json:"qualification_id" validate:"required"`
+	ActionID        string   `json:"action_id" validate:"required"`
+	Decision        Decision `json:"decision" validate:"required,decision"`
+	Author          string   `json:"author"`
+	Comment         string   `json:"comment,omitempty"`
+}
+
+type Decision string
+
+const (
+	DecisionApproved Decision = "approved"
+	DecisionRejected Decision = "rejected"
+)
+
+func (Decision) Values() []Decision {
+	return []Decision{DecisionApproved, DecisionRejected}
+}
+
+// DecisionTag is the validator tag validating a Decision.
+const DecisionTag = "decision"
+
+func (Decision) Validation() validation.EnumValidation {
+	return validation.NewEnumValidation(Decision("").Values())
 }
 
 type TaskStatus string

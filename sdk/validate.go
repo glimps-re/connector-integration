@@ -17,7 +17,10 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-var validConnectorTypes = []string{DummyKey, M365Key, ICAPKey, SharepointKey, HostKey}
+var validConnectorTypes = []string{DummyKey, M365Key, ICAPKey, SharepointKey, HostKey, PrimKey}
+
+// ConnectorKindTag is the validator tag validating a ConnectorKind.
+const ConnectorKindTag = "connector_kind"
 
 // ConnectorTypeTag is the validator tag validating a connector type.
 const ConnectorTypeTag = "connector_type"
@@ -27,13 +30,21 @@ const ConnectorTypeTag = "connector_type"
 // validation.Register instead of relying on DefaultValidator.
 func CustomValidations() map[string]validation.EnumValidation {
 	return map[string]validation.EnumValidation{
-		ConnectorTypeTag:             validation.NewEnumValidation(validConnectorTypes),
-		events.MitigationActionTag:   events.MitigationAction("").Validation(),
-		events.MitigationReasonTag:   events.MitigationReason("").Validation(),
-		events.MitigationInfoTypeTag: events.MitigationInfoType("").Validation(),
-		events.EventTypeTag:          events.EventType("").Validation(),
-		TaskActionTag:                ActionType("").Validation(),
-		TaskStatusTag:                TaskStatus("").Validation(),
+		ConnectorTypeTag:                  validation.NewEnumValidation(validConnectorTypes),
+		events.MitigationActionTag:        events.MitigationAction("").Validation(),
+		events.MitigationReasonTag:        events.MitigationReason("").Validation(),
+		events.MitigationInfoTypeTag:      events.MitigationInfoType("").Validation(),
+		events.EventTypeTag:               events.EventType("").Validation(),
+		TaskActionTag:                     ActionType("").Validation(),
+		TaskStatusTag:                     TaskStatus("").Validation(),
+		ConnectorKindTag:                  validation.NewEnumValidation(ConnectorKind("").Values()),
+		DecisionTag:                       Decision("").Validation(),
+		events.QualificationTriggerTag:    events.QualificationTrigger("").Validation(),
+		events.QualificationCategoryTag:   events.QualificationCategory("").Validation(),
+		events.QualificationConfidenceTag: events.QualificationConfidence("").Validation(),
+		events.QualificationStatusTag:     events.QualificationStatus("").Validation(),
+		events.ProposedActionStatusTag:    events.ProposedActionStatus("").Validation(),
+		events.ProposedActionTypeTag:      events.ProposedActionType("").Validation(),
 	}
 }
 

@@ -1,0 +1,13 @@
+name: prim
+services:
+  prim-agent:
+    image: glimpsre/prim-agent:latest
+    restart: unless-stopped
+    environment:
+      CONSOLE_URL: {{ .URL }}
+      CONSOLE_API_KEY: {{ .APIKey }}
+      CONSOLE_API_INSECURE: {{ .Insecure }}
+    volumes:
+      - prim-work:/var/lib/prim
+volumes:
+  prim-work:

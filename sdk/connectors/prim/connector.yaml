@@ -1,0 +1,27 @@
+name: PRIM
+kind: agent
+description: |
+  Qualification agent (levée de doute) for GLIMPS Malware verdicts. PRIM reviews the mitigations reported by the
+  connectors and the low-score analyses, decides whether each verdict is a true or false positive / negative,
+  and proposes the resulting actions (restore, report to GLIMPS, escalate).
+setup_steps:
+  - name: Create a GLIMPS Malware service account
+    description: |
+      PRIM reads analyses through the GLIMPS Malware expert API, which refuses submission tokens.
+      Create a user dedicated to PRIM (not an analyst account) and fill `GMalwareUsername` and `GMalwarePassword`.
+  - name: Prepare the LLM gateway
+    description: |
+      PRIM calls its models through an LLM gateway (LiteLLM, Anthropic format) that holds the Anthropic and kitt keys.
+      Create a virtual key for PRIM on the gateway and fill `LLMGatewayURL` and `LLMGatewayKey`.
+      The Anthropic and kitt keys never go into the console.
+launch_steps:
+  - name: Launch PRIM
+    description: |
+      Download the docker compose file and start it on a Linux host that can reach GLIMPS Malware and the LLM gateway:
+
+      ```bash
+      docker compose up -d
+      ```
+
+      The agent, its temporary files and its transcripts run in containers and Docker volumes only:
+      they contain client data (TLP:AMBER) and code extracted from samples.

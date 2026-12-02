@@ -78,6 +78,15 @@ type Connector interface {
 	Status() (status ConnectorStatus)
 }
 
+// Agent is implemented by the connectors of kind "agent" (e.g. PRIM) in
+// addition to Connector. Qualify and ResolveAction must return quickly: the
+// work runs asynchronously and its outcome is reported with
+// events.QualificationEvent.
+type Agent interface {
+	Qualify(ctx context.Context, content QualifyActionContent) (err error)
+	ResolveAction(ctx context.Context, content ResolveActionContent) (err error)
+}
+
 type HTTPError struct {
 	StatusCode int
 	Body       []byte
@@ -215,6 +224,10 @@ func (c ConnectorManagerClient) Start(ctx context.Context, connector Connector) 
 					taskError = fmt.Sprintf("error restoring element %s, error: %s\n", restoreAction.ID, err.Error())
 					logger.Error(taskError)
 				}
+			case ActionQualify, ActionResolveAction:
+				taskError = c.handleAgentTask(ctx, connector, task)
+			default:
+				taskError = fmt.Sprintf("error unsupported task action %q", task.Action)
 			}
 			event := events.TaskEvent{
 				TaskID: task.ID,
@@ -235,6 +248,42 @@ func (c ConnectorManagerClient) Start(ctx context.Context, connector Connector) 
 	}
 }
 
+func (c ConnectorManagerClient) handleAgentTask(ctx context.Context, connector Connector, task Task) (taskError string) {
+	agent, ok := connector.(Agent)
+	if !ok {
+		return fmt.Sprintf("error connector does not support %s tasks (not an agent)", task.Action)
+	}
+	v, err := DefaultValidator()
+	if err != nil {
+		return fmt.Sprintf("error preparing validator, error: %v", err)
+	}
+	switch task.Action {
+	case ActionQualify:
+		content := QualifyActionContent{}
+		if err = json.Unmarshal(task.Content, &content); err != nil {
+			return fmt.Sprintf("error reading qualify task, error: %v", err)
+		}
+		if err = v.Validate(content); err != nil {
+			return fmt.Sprintf("error invalid qualify task, error: %v", err)
+		}
+		if err = agent.Qualify(ctx, content); err != nil {
+			return fmt.Sprintf("error qualifying element %s, error: %v", content.ElementID, err)
+		}
+	case ActionResolveAction:
+		content := ResolveActionContent{}
+		if err = json.Unmarshal(task.Content, &content); err != nil {
+			return fmt.Sprintf("error reading resolve-action task, error: %v", err)
+		}
+		if err = v.Validate(content); err != nil {
+			return fmt.Sprintf("error invalid resolve-action task, error: %v", err)
+		}
+		if err = agent.ResolveAction(ctx, content); err != nil {
+			return fmt.Sprintf("error resolving action %s, error: %v", content.ActionID, err)
+		}
+	}
+	return
+}
+
 type postEventRequest struct {
 	EventType events.EventType `json:"type"`
 	Event     json.RawMessage  `json:"event"`
@@ -253,6 +302,8 @@ func (c ConnectorManagerClient) Notify(ctx context.Context, event any) (err erro
 		reqBody.EventType = events.Error
 	case events.ResolutionEvent:
 		reqBody.EventType = events.Resolution
+	case events.QualificationEvent:
+		reqBody.EventType = events.Qualification
 	default:
 		err = errors.New("invalid type")
 		return

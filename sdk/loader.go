@@ -32,6 +32,7 @@ const (
 	ICAPKey       = "icap"
 	SharepointKey = "sharepoint"
 	HostKey       = "host"
+	PrimKey       = "prim"
 
 	connectorsFolderName = "connectors"
 	helmFolderName       = "helm"
@@ -80,11 +81,26 @@ type ConnectorType struct {
 	SetupSteps         []Step        `yaml:"setup_steps" json:"setup" desc:"prerequisite steps"`
 	Configs            []ConfigField `json:"config_fields"`
 	LaunchSteps        []Step        `yaml:"launch_steps" json:"-" desc:"steps to deploy connector"`
+	Kind               ConnectorKind `yaml:"kind" json:"kind" desc:"connector (watches a source) or agent (qualifies what connectors report)"`
 	MitigationInfoType string        `yaml:"mitigation_info_type" json:"mitigation_info_type" desc:"what's connector treat : file, email, url"`
 	Logo               string        `yaml:"-" json:"logo"`
 	Helm               bool          `yaml:"-" json:"helm" desc:"whether helm chart is available for this connector type"`
 	DockerCompose      bool          `yaml:"-" json:"docker_compose" desc:"whether docker compose is available for this connector type"`
 	HelmVersion        string        `yaml:"-" json:"helm_version" desc:"helm chart version"`
+}
+
+// ConnectorKind separates the connectors, which watch a source (files, emails,
+// URLs) and report mitigations, from the agents, which qualify what the
+// connectors report (e.g. PRIM).
+type ConnectorKind string
+
+const (
+	KindConnector ConnectorKind = "connector"
+	KindAgent     ConnectorKind = "agent"
+)
+
+func (ConnectorKind) Values() []ConnectorKind {
+	return []ConnectorKind{KindConnector, KindAgent}
 }
 
 type ConnectorFile struct {
@@ -142,7 +158,7 @@ const (
 // These configs should contain directly a list of fields (no nested struct) whose name
 // are explicit enough (because their name are currently used as displayed name by the frontend).
 type ConnectorConfig interface {
-	DummyConfig | M365Config | ICAPConfig | SharepointConfig | HostConfig
+	DummyConfig | M365Config | ICAPConfig | SharepointConfig | HostConfig | PrimConfig
 }
 
 // Connector *Config must satisfy this interface if it needs to lint some secrets
@@ -425,6 +441,14 @@ func getConnectorDesc(id string, connectorFolder string, devMode bool) (connecto
 			if err != nil {
 				return
 			}
+			switch connectorType.Kind {
+			case "":
+				connectorType.Kind = KindConnector
+			case KindConnector, KindAgent:
+			default:
+				err = fmt.Errorf("invalid connector kind %q", connectorType.Kind)
+				return
+			}
 			if connectorType.DevOnly && !devMode {
 				err = ErrDevConnector
 				return
@@ -490,7 +514,7 @@ func getConfigFields(config any) (configFields []ConfigField, err error) {
 				fieldType = Number
 			}
 
-		case reflect.Int:
+		case reflect.Int, reflect.Float64:
 			fieldType = Number
 
 		case reflect.Slice:
@@ -662,6 +686,37 @@ func InitDefault(connectorType string) (config any, err error) {
 			RecursiveExtractMaxFiles: 10000,
 			Paths:                    []string{},
 		}
+	case PrimKey:
+		config = &PrimConfig{
+			Trigger:          "manual",
+			SourceConnectors: []string{},
+			Actions: PrimActionsConfig{
+				FalsePositive: "validation",
+				FalseNegative: "validation",
+			},
+			Rules: PrimRulesConfig{
+				TPIgnoreScoreMin: 1000,
+				TNIgnoreScoreMax: 0,
+			},
+			FalseNegatives: PrimFNSearchConfig{
+				ScoreMin:  0,
+				ScoreMax:  499,
+				Period:    Duration(24 * time.Hour),
+				Frequency: Duration(time.Hour),
+			},
+			Models: PrimModelsConfig{
+				Extraction:    "claude-haiku",
+				Qualification: "claude-sonnet",
+				Reverse:       "claude-opus",
+			},
+			Budgets: PrimBudgetsConfig{
+				MaxCostUSDPerAnalysis: 2,
+				MaxCostUSDPerDay:      20,
+				MaxTurns:              60,
+				Timeout:               Duration(20 * time.Minute),
+			},
+			Workers: 1,
+		}
 	default:
 		err = ErrInvalidConnectorType
 		return
@@ -731,6 +786,17 @@ func PatchConfig(connectorType string, rawActualConfig any, rawConfig json.RawMe
 		config = actualConfig
 	case HostKey:
 		actualConfig, ok := rawActualConfig.(*HostConfig)
+		if !ok {
+			err = errors.New("invalid config")
+			return
+		}
+		err = BindAndValidateRaw(actualConfig, rawConfig)
+		if err != nil {
+			return
+		}
+		config = actualConfig
+	case PrimKey:
+		actualConfig, ok := rawActualConfig.(*PrimConfig)
 		if !ok {
 			err = errors.New("invalid config")
 			return

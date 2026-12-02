@@ -1,0 +1,188 @@
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/glimps-re/connector-integration/sdk/events"
+)
+
+func TestPrimConnectorType(t *testing.T) {
+	loader, err := NewConnectorsTypesLoader(false)
+	if err != nil {
+		t.Fatalf("NewConnectorsTypesLoader() error = %v", err)
+	}
+	prim, err := loader.GetConnectorType(PrimKey)
+	if err != nil {
+		t.Fatalf("GetConnectorType(prim) error = %v", err)
+	}
+	if prim.Kind != KindAgent {
+		t.Errorf("prim kind = %q, want %q", prim.Kind, KindAgent)
+	}
+	if !prim.DockerCompose || prim.Logo == "" {
+		t.Errorf("prim docker compose = %v, logo set = %v, want both", prim.DockerCompose, prim.Logo != "")
+	}
+	host, err := loader.GetConnectorType(HostKey)
+	if err != nil {
+		t.Fatalf("GetConnectorType(host) error = %v", err)
+	}
+	if host.Kind != KindConnector {
+		t.Errorf("host kind = %q, want default %q", host.Kind, KindConnector)
+	}
+
+	fields := map[string]ConfigField{}
+	for _, f := range prim.Configs {
+		fields[f.Key] = f
+	}
+	if f := fields["gmalware_password"]; !f.Password || !f.Required {
+		t.Errorf("gmalware_password = %+v, want password and required", f)
+	}
+	if f := fields["trigger"]; len(f.Enum) != 3 {
+		t.Errorf("trigger enum = %v, want manual autonomous both", f.Enum)
+	}
+	if f := fields["workers"]; f.Reconfigurable {
+		t.Error("workers must not be reconfigurable")
+	}
+	budgets := map[string]ConfigField{}
+	for _, f := range fields["budgets"].Properties {
+		budgets[f.Key] = f
+	}
+	if f := budgets["max_cost_usd_per_analysis"]; f.Type != Number || f.DefaultValue != float64(2) {
+		t.Errorf("max_cost_usd_per_analysis = %+v, want number defaulting to 2", f)
+	}
+}
+
+func TestPrimConfig(t *testing.T) {
+	valid := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc-prim","gmalware_password":"secret","llm_gateway_key":"sk-virtual"}`
+	t.Run("defaults are valid once the account is set", func(t *testing.T) {
+		config, err := BindAndValidateConfig(PrimKey, json.RawMessage(valid))
+		if err != nil {
+			t.Fatalf("BindAndValidateConfig() error = %v", err)
+		}
+		stripped, ok := config.(ConfigStripper).Strip().(PrimConfig)
+		if !ok {
+			t.Fatal("Strip() must return a PrimConfig")
+		}
+		if stripped.GMalwarePassword != "" || stripped.LLMGatewayKey != "" {
+			t.Errorf("Strip() kept a secret: %+v", stripped)
+		}
+		if p, _ := config.(*PrimConfig); p.GMalwarePassword != "secret" {
+			t.Error("Strip() must not modify the original config")
+		}
+	})
+	t.Run("missing account", func(t *testing.T) {
+		if _, err := BindAndValidateConfig(PrimKey, json.RawMessage(`{"gmalware_expert_url":"https://gmalware.example"}`)); err == nil {
+			t.Error("BindAndValidateConfig() want error")
+		}
+	})
+	t.Run("invalid trigger", func(t *testing.T) {
+		config, err := BindAndValidateConfig(PrimKey, json.RawMessage(valid))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = PatchConfig(PrimKey, config, json.RawMessage(`{"trigger":"sometimes"}`)); err == nil {
+			t.Error("PatchConfig() want error")
+		}
+	})
+}
+
+type agentMock struct {
+	connectorMock
+	qualify func(ctx context.Context, content QualifyActionContent) error
+	resolve func(ctx context.Context, content ResolveActionContent) error
+}
+
+func (a agentMock) Qualify(ctx context.Context, content QualifyActionContent) error {
+	return a.qualify(ctx, content)
+}
+
+func (a agentMock) ResolveAction(ctx context.Context, content ResolveActionContent) error {
+	return a.resolve(ctx, content)
+}
+
+type connectorMock struct{}
+
+func (connectorMock) Start(ctx context.Context) error                             { return nil }
+func (connectorMock) Stop(ctx context.Context) error                              { return nil }
+func (connectorMock) Configure(ctx context.Context, config json.RawMessage) error { return nil }
+func (connectorMock) Restore(ctx context.Context, r RestoreActionContent) error   { return nil }
+func (connectorMock) Status() ConnectorStatus                                     { return Started }
+
+func TestHandleAgentTask(t *testing.T) {
+	qualify := `{"qualification_id":"q1","source_connector_id":"c1","element_id":"e1","sha256":"abc","trigger":"manual","reason":"malware"}`
+	var gotQualify QualifyActionContent
+	var gotResolve ResolveActionContent
+	agent := agentMock{
+		qualify: func(ctx context.Context, content QualifyActionContent) error {
+			gotQualify = content
+			return nil
+		},
+		resolve: func(ctx context.Context, content ResolveActionContent) error {
+			gotResolve = content
+			if content.ActionID == "boom" {
+				return errors.New("boom")
+			}
+			return nil
+		},
+	}
+	tests := []struct {
+		name      string
+		connector Connector
+		task      Task
+		wantErr   bool
+	}{
+		{name: "qualify", connector: agent, task: Task{Action: ActionQualify, Content: json.RawMessage(qualify)}},
+		{name: "qualify missing sha256", connector: agent, task: Task{Action: ActionQualify, Content: json.RawMessage(`{"qualification_id":"q1","source_connector_id":"c1","element_id":"e1","trigger":"manual"}`)}, wantErr: true},
+		{name: "qualify bad trigger", connector: agent, task: Task{Action: ActionQualify, Content: json.RawMessage(`{"qualification_id":"q1","source_connector_id":"c1","element_id":"e1","sha256":"abc","trigger":"later"}`)}, wantErr: true},
+		{name: "resolve", connector: agent, task: Task{Action: ActionResolveAction, Content: json.RawMessage(`{"qualification_id":"q1","action_id":"a1","decision":"approved","author":"alice"}`)}},
+		{name: "resolve bad decision", connector: agent, task: Task{Action: ActionResolveAction, Content: json.RawMessage(`{"qualification_id":"q1","action_id":"a1","decision":"maybe"}`)}, wantErr: true},
+		{name: "resolve agent error", connector: agent, task: Task{Action: ActionResolveAction, Content: json.RawMessage(`{"qualification_id":"q1","action_id":"boom","decision":"rejected"}`)}, wantErr: true},
+		{name: "not an agent", connector: connectorMock{}, task: Task{Action: ActionQualify, Content: json.RawMessage(qualify)}, wantErr: true},
+		{name: "invalid json", connector: agent, task: Task{Action: ActionQualify, Content: json.RawMessage(`{`)}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ConnectorManagerClient{}.handleAgentTask(t.Context(), tt.connector, tt.task)
+			if (got != "") != tt.wantErr {
+				t.Errorf("handleAgentTask() = %q, wantErr %v", got, tt.wantErr)
+			}
+		})
+	}
+	if gotQualify.SHA256 != "abc" || gotQualify.Reason != events.ReasonMalware || gotQualify.Trigger != events.TriggerManual {
+		t.Errorf("qualify content = %+v", gotQualify)
+	}
+	if gotResolve.QualificationID != "q1" {
+		t.Errorf("resolve content = %+v", gotResolve)
+	}
+}
+
+func TestQualificationEventValidation(t *testing.T) {
+	v, err := DefaultValidator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := events.QualificationEvent{
+		ID: "q1", Status: events.QualificationAwaitingValidation, SHA256: "abc", Trigger: events.TriggerAutonomous,
+		Category: events.CategoryFPDetected, Confidence: events.ConfidenceMedium,
+		ProposedActions: []events.ProposedAction{{ID: "a1", Type: events.ProposedRestore, Status: events.ActionStatusProposed}},
+	}
+	if err = v.Validate(ok); err != nil {
+		t.Errorf("Validate(valid event) error = %v", err)
+	}
+	running := events.QualificationEvent{ID: "q1", Status: events.QualificationRunning, SHA256: "abc", Trigger: events.TriggerManual}
+	if err = v.Validate(running); err != nil {
+		t.Errorf("Validate(running event without category) error = %v", err)
+	}
+	bad := ok
+	bad.Category = "fp"
+	if err = v.Validate(bad); err == nil {
+		t.Error("Validate(bad category) want error")
+	}
+	badAction := ok
+	badAction.ProposedActions = []events.ProposedAction{{ID: "a1", Type: "reboot", Status: events.ActionStatusProposed}}
+	if err = v.Validate(badAction); err == nil {
+		t.Error("Validate(bad proposed action type) want error")
+	}
+}
