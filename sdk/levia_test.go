@@ -58,7 +58,7 @@ func TestLeviaConnectorType(t *testing.T) {
 }
 
 func TestLeviaConfig(t *testing.T) {
-	valid := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc-levia","gmalware_password":"secret","llm_gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth"}`
+	valid := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc-levia","gmalware_password":"secret","llm_gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt_url":"https://kitt.glimps.lan","kitt_api_key":"kitt-key"}`
 	t.Run("defaults are valid once the account is set", func(t *testing.T) {
 		config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(valid))
 		if err != nil {
@@ -68,7 +68,7 @@ func TestLeviaConfig(t *testing.T) {
 		if !ok {
 			t.Fatal("Strip() must return a LeviaConfig")
 		}
-		if stripped.GMalwarePassword != "" || stripped.LLMGatewayKey != "" || stripped.AnthropicAPIKey != "" || stripped.ClaudeOAuthToken != "" {
+		if stripped.GMalwarePassword != "" || stripped.LLMGatewayKey != "" || stripped.AnthropicAPIKey != "" || stripped.ClaudeOAuthToken != "" || stripped.KittAPIKey != "" {
 			t.Errorf("Strip() kept a secret: %+v", stripped)
 		}
 		if p, _ := config.(*LeviaConfig); p.GMalwarePassword != "secret" {

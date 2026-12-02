@@ -18,6 +18,12 @@ setup_steps:
       virtual key for Levia on the gateway and fill `LLMGatewayURL` and `LLMGatewayKey`. The gateway is used
       whenever `LLMGatewayURL` is set.
 
+      kitt, the GLIMPS LLM server, can replace Claude for any step: fill `KittURL` (e.g. https://kitt.glimps.lan),
+      `KittAPIKey` if kitt requires one, and `KittCACert` when its certificate is signed by an internal authority,
+      then choose a kitt model in `Models` (kitt-glm, kitt-qwen, or kitt/<model id>). Without an LLM gateway, Levia
+      translates its calls to the OpenAI API of kitt itself; steps left on a claude model keep the Anthropic API.
+      With kitt only, no Anthropic key is needed, and the analysis data stays on the GLIMPS network.
+
       During development only, `ClaudeOAuthToken` (from `claude setup-token`) can replace the API key: it uses
       the Claude subscription of the person who created it, with its usage limits, and costs are only estimated.
 

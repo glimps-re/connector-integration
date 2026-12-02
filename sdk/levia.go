@@ -23,6 +23,14 @@ type LeviaConfig struct {
 	// subscription of the person who created it and its usage limits; costs are estimates, not billed.
 	ClaudeOAuthToken string `json:"claude_oauth_token,omitempty" yaml:"claude_oauth_token" mapstructure:"claude_oauth_token" password:"true" desc:"Development only: Claude subscription token from 'claude setup-token'. Takes precedence over AnthropicAPIKey; leave empty in production"`
 
+	// kitt (GLIMPS LLM server, OpenAI API only): used for the steps whose model is a kitt model (kitt-glm,
+	// kitt-qwen, or kitt/<model id>). Without an LLM gateway, Levia translates the Anthropic calls of the
+	// agent to kitt itself; the other steps keep the Anthropic API.
+	KittURL         string `json:"kitt_url" yaml:"kitt_url" mapstructure:"kitt_url" validate:"omitempty,url" desc:"kitt URL (OpenAI API, e.g. https://kitt.glimps.lan), used for the steps whose model is a kitt model (kitt-glm, kitt-qwen, kitt/<model id>). Ignored when an LLM gateway URL is set"`
+	KittAPIKey      string `json:"kitt_api_key,omitempty" yaml:"kitt_api_key" mapstructure:"kitt_api_key" password:"true" desc:"kitt API key, if kitt requires one"`
+	KittCACert      string `json:"kitt_ca_cert" yaml:"kitt_ca_cert" mapstructure:"kitt_ca_cert" desc:"PEM certificate of the authority that signed the kitt certificate, when it is not a public one (pasted on one line is fine)"`
+	KittNoCertCheck bool   `json:"kitt_no_cert_check" yaml:"kitt_no_cert_check" mapstructure:"kitt_no_cert_check" desc:"Disable certificate check for kitt (prefer KittCACert)"`
+
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
 
@@ -30,7 +38,7 @@ type LeviaConfig struct {
 	Deepening      LeviaDeepeningConfig `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
 	Rules          LeviaRulesConfig     `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
 	FalseNegatives LeviaFNSearchConfig  `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
-	Models         LeviaModelsConfig    `json:"models" yaml:"models" mapstructure:"models" desc:"Logical model name used at each step (as exposed by the LLM gateway)"`
+	Models         LeviaModelsConfig    `json:"models" yaml:"models" mapstructure:"models" desc:"Model used at each step: claude-opus, claude-sonnet, claude-haiku (Anthropic API) or a kitt model (kitt-glm, kitt-qwen, kitt/<model id>)"`
 	Budgets        LeviaBudgetsConfig   `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
 	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" reconfigurable:"false" desc:"Number of qualifications processed in parallel (restart required)"`
@@ -70,7 +78,7 @@ type LeviaFNSearchConfig struct {
 
 type LeviaModelsConfig struct {
 	Extraction    string `json:"extraction" yaml:"extraction" mapstructure:"extraction" validate:"required" desc:"Model used to extract facts from the analysis (e.g. claude-haiku)"`
-	Qualification string `json:"qualification" yaml:"qualification" mapstructure:"qualification" validate:"required" desc:"Model used to qualify the analysis (e.g. claude-sonnet)"`
+	Qualification string `json:"qualification" yaml:"qualification" mapstructure:"qualification" validate:"required" desc:"Model used to qualify the analysis (e.g. claude-sonnet, or a kitt model such as kitt-glm)"`
 	Reverse       string `json:"reverse" yaml:"reverse" mapstructure:"reverse" validate:"required" desc:"Model used for reverse engineering and unresolved doubts (e.g. claude-opus)"`
 }
 
@@ -87,5 +95,6 @@ func (c *LeviaConfig) Strip() any {
 	cc.LLMGatewayKey = ""
 	cc.AnthropicAPIKey = ""
 	cc.ClaudeOAuthToken = ""
+	cc.KittAPIKey = ""
 	return cc
 }
