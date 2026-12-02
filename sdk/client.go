@@ -11,9 +11,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/cenkalti/backoff/v5"
@@ -39,7 +41,15 @@ type APIErrorResponse struct {
 }
 
 var (
+	// ErrUnauthorizedConnector is returned when the console refuses the
+	// connector's API key (HTTP 401).
 	ErrUnauthorizedConnector = errors.New("connector's api key is either revoked or invalid")
+	// ErrRevokedAPIKey is returned when the console refuses the key as revoked.
+	// errors.Is matches it with ErrUnauthorizedConnector too.
+	ErrRevokedAPIKey = fmt.Errorf("%w (revoked)", ErrUnauthorizedConnector)
+	// ErrInvalidAPIKey is returned when the console does not know the key.
+	// errors.Is matches it with ErrUnauthorizedConnector too.
+	ErrInvalidAPIKey         = fmt.Errorf("%w (invalid, or the connector was deleted)", ErrUnauthorizedConnector)
 	ErrNoHelmConfig          = errors.New("no specific helm config for this connector type")
 	ErrInvalidConnectorType  = errors.New("invalid connector type")
 	ErrNoHelmForConnector    = errors.New("no helm chart available for this connector")
@@ -53,6 +63,15 @@ type ConnectorManagerClientConfig struct {
 	URL      string `mapstructure:"url"`
 	APIKey   string `mapstructure:"api-key"`
 	Insecure bool   `mapstructure:"insecure"`
+	// OnKeyRefused, when set, is called with true when the console refuses the
+	// connector's API key (any 401, revoked or invalid) and with false at the
+	// next request it accepts; only on these changes, from a goroutine of its
+	// own, one call at a time and in their order (changes during a call are
+	// coalesced, the last call always gives the current state). It must not
+	// block, may send requests to the console, and may be called after Start
+	// returns (events and acknowledgements still reach the console). Not read
+	// from the configuration file.
+	OnKeyRefused func(refused bool) `mapstructure:"-"`
 }
 
 type ConnectorManagerClient struct {
@@ -60,6 +79,7 @@ type ConnectorManagerClient struct {
 	url              string
 	apiKey           string
 	metricsCollector *metrics.MetricsCollector
+	auth             *authState
 }
 
 type ConnectorStatus int
@@ -98,17 +118,78 @@ type registerRequest struct {
 	Version string `json:"version"`
 }
 
+// requestTimeout bounds every request to the console, reading the answer
+// included: without it a half-open TCP connection (a NAT or firewall dropping
+// an idle connection during the 30 s long poll of /tasks) blocks the polling
+// forever and silently. A variable for tests.
+var requestTimeout = 90 * time.Second
+
 func NewConnectorManagerClient(ctx context.Context, config ConnectorManagerClientConfig) (c ConnectorManagerClient) {
-	c.httpClient = http.DefaultClient
+	c.httpClient = &http.Client{Timeout: requestTimeout}
 	if config.Insecure {
-		transport := http.DefaultTransport
-		transport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // optional insecure
-		c.httpClient = &http.Client{Transport: transport}
+		// A clone: setting InsecureSkipVerify on http.DefaultTransport would
+		// disable the TLS checks of every client of the process.
+		transport, ok := http.DefaultTransport.(*http.Transport)
+		if ok {
+			transport = transport.Clone()
+		} else {
+			transport = &http.Transport{Proxy: http.ProxyFromEnvironment}
+		}
+		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // optional insecure
+		c.httpClient.Transport = transport
 	}
 	c.url = config.URL
 	c.apiKey = config.APIKey
 	c.metricsCollector = &metrics.MetricsCollector{}
+	c.auth = &authState{onRefused: config.OnKeyRefused}
 	return
+}
+
+type authState struct {
+	mu        sync.Mutex
+	refused   bool
+	onRefused func(refused bool)
+	// delivered is the state last passed to onRefused; delivering is true
+	// while a goroutine runs deliver.
+	delivered  bool
+	delivering bool
+}
+
+// set never calls onRefused itself: the callback may send a request (a log
+// sent to the console, for one), which ends in set again; calling it here,
+// under a lock, would deadlock the polling.
+func (s *authState) set(refused bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.refused = refused
+	start := s.onRefused != nil && !s.delivering && refused != s.delivered
+	if start {
+		s.delivering = true
+	}
+	s.mu.Unlock()
+	if start {
+		go s.deliver()
+	}
+}
+
+// deliver calls onRefused, from a single goroutine at a time and with no lock
+// held, until the state delivered is the current one. Changes made while a
+// call runs are coalesced: the calls alternate and end on the current state.
+func (s *authState) deliver() {
+	for {
+		s.mu.Lock()
+		refused := s.refused
+		if refused == s.delivered {
+			s.delivering = false
+			s.mu.Unlock()
+			return
+		}
+		s.delivered = refused
+		s.mu.Unlock()
+		s.onRefused(refused)
+	}
 }
 
 var _ events.Notifier = &ConnectorManagerClient{}
@@ -156,8 +237,9 @@ func (c ConnectorManagerClient) getConfig(ctx context.Context) (config json.RawM
 	return
 }
 
-// Start polls the console for tasks and runs them on connector until ctx ends
-// or the connector's key is refused. At the stop, the tasks already fetched
+// Start polls the console for tasks and runs them on connector until ctx ends.
+// It keeps polling, with a bounded backoff, while the console fails or refuses
+// the connector's key (see ConnectorManagerClientConfig.OnKeyRefused). At the stop, the tasks already fetched
 // but not run are acknowledged with an error within ackTimeout in all. A task
 // still running when the delay of the stop ends, or one whose acknowledgement
 // does not get through in time, is left to the console's own timeout; a task
@@ -228,12 +310,8 @@ func (c ConnectorManagerClient) Start(ctx context.Context, connector Connector) 
 					logger.Error(taskError)
 				}
 			}
-			err := c.ackTask(context.WithoutCancel(ctx), task.ID, taskError)
-			switch {
-			case errors.Is(err, ErrUnauthorizedConnector):
-				return
-			case err != nil:
-				logger.Error("could not push event to ack task", slog.String("task-id", task.ID))
+			if err := c.ackTask(context.WithoutCancel(ctx), task.ID, taskError); err != nil {
+				logger.Error("could not push event to ack task", slog.String("task-id", task.ID), slog.String("error", err.Error()))
 			}
 		case <-ctx.Done():
 			logger.Warn("context done", slog.String("reason", ctx.Err().Error()))
@@ -354,61 +432,169 @@ func (c ConnectorManagerClient) pushMetrics(ctx context.Context, m metrics.Conne
 	return
 }
 
+// Bounds of the wait between two polls after an error; variables for tests.
+var (
+	pollBackoffMin = 5 * time.Second
+	// pollBackoffMax stays well under the 5 min after which the console shows
+	// the connector Unavailable.
+	pollBackoffMax = 60 * time.Second
+)
+
+// tasks polls the console until ctx ends and hands the tasks over on the
+// returned channel, closed at the end. An error, a refused key included, never
+// ends the polling: the next poll waits for an exponential backoff with jitter
+// between pollBackoffMin and pollBackoffMax, reset by a successful poll.
 func (c ConnectorManagerClient) tasks(ctx context.Context) (tasks <-chan Task) {
 	tasksC := make(chan Task, taskChannelBufferSize) // Buffer to allow multiple tasks to be queued
 	tasks = tasksC
 	go func(ctx context.Context, tasksC chan<- Task) {
 		defer close(tasksC)
-		for {
-			select {
-			case <-ctx.Done():
-				logger.Warn("context done", "reason", ctx.Err())
-				return
-			default:
-				err := c.metricsCollector.GetAndStoreQuotas(ctx)
-				if err != nil {
-					logger.Error("GetAndStoreQuotas error", slog.String("error", err.Error()))
+		wait := newPollBackOff()
+		polling := healthLog{what: "console polling", log: logger}
+		pushing := healthLog{what: "metrics push", log: logger}
+		for ctx.Err() == nil {
+			fetched, err := c.poll(ctx, &pushing)
+			if ctx.Err() != nil {
+				break
+			}
+			polling.report(err)
+			if err != nil {
+				if !sleepCtx(ctx, wait.next()) {
+					break
 				}
-				metrics := c.metricsCollector.GetAndReset()
-				err = c.pushMetrics(ctx, metrics)
-				switch {
-				case errors.Is(err, ErrUnauthorizedConnector):
-					return
-				case err != nil:
-					logger.Error("failed to push metrics", slog.String("error", err.Error()))
-					c.metricsCollector.RestoreCounterMetrics(metrics)
-				}
-
-				tasks, err := c.getTasks(ctx)
-				switch {
-				case errors.Is(err, ErrUnauthorizedConnector):
-					return
-				case err != nil:
-					logger.Error("cannot get tasks", slog.String("error", err.Error()))
-					continue
-				}
-				for i, t := range tasks {
-					select {
-					case tasksC <- t:
-						continue
-					default:
-					}
-					select {
-					case tasksC <- t:
-					case <-ctx.Done():
-						dropped := make([]string, 0, len(tasks)-i)
-						for _, d := range tasks[i:] {
-							dropped = append(dropped, d.ID)
-						}
-						logger.Warn("tasks fetched but not handed to Start at the stop", slog.Any("task-ids", dropped))
-						return
-					}
-				}
+				continue
+			}
+			wait.Reset()
+			if !handOver(ctx, tasksC, fetched) {
+				break
 			}
 		}
+		logger.Warn("context done", "reason", ctx.Err())
 	}(ctx, tasksC)
 
 	return
+}
+
+// poll pushes the metrics, then fetches the tasks. A refused key skips the
+// fetch, which the console would refuse as well.
+func (c ConnectorManagerClient) poll(ctx context.Context, pushing *healthLog) (tasks []Task, err error) {
+	if err = c.metricsCollector.GetAndStoreQuotas(ctx); err != nil {
+		logger.Error("GetAndStoreQuotas error", slog.String("error", err.Error()))
+	}
+	m := c.metricsCollector.GetAndReset()
+	err = c.pushMetrics(ctx, m)
+	if err != nil {
+		c.metricsCollector.RestoreCounterMetrics(m)
+		if errors.Is(err, ErrUnauthorizedConnector) {
+			return nil, err
+		}
+	}
+	if ctx.Err() == nil {
+		pushing.report(err)
+	}
+	return c.getTasks(ctx)
+}
+
+// handOver sends the tasks on tasksC; false when ctx ended first.
+func handOver(ctx context.Context, tasksC chan<- Task, tasks []Task) bool {
+	for i, t := range tasks {
+		select {
+		case tasksC <- t:
+			continue
+		default:
+		}
+		select {
+		case tasksC <- t:
+		case <-ctx.Done():
+			dropped := make([]string, 0, len(tasks)-i)
+			for _, d := range tasks[i:] {
+				dropped = append(dropped, d.ID)
+			}
+			logger.Warn("tasks fetched but not handed to Start at the stop", slog.Any("task-ids", dropped))
+			return false
+		}
+	}
+	return true
+}
+
+type pollBackOff struct {
+	*backoff.ExponentialBackOff
+}
+
+func newPollBackOff() pollBackOff {
+	b := backoff.NewExponentialBackOff()
+	b.InitialInterval = pollBackoffMin
+	b.MaxInterval = pollBackoffMax
+	b.Multiplier = 2
+	b.RandomizationFactor = 0.2
+	b.Reset()
+	return pollBackOff{b}
+}
+
+// next is capped at pollBackoffMax: the jitter only shortens the longest wait.
+func (b pollBackOff) next() time.Duration {
+	return min(b.NextBackOff(), pollBackoffMax)
+}
+
+// sleepCtx waits for d; false when ctx ended first.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// healthLog logs the failures of a repeated exchange with the console at
+// ERROR only when its state changes (from working to failing, or to another
+// kind of failure) and at INFO when it works again, so that a console down or
+// a revoked key does not flood the log with one ERROR per attempt. Not safe
+// for concurrent use.
+type healthLog struct {
+	what string
+	kind string
+	log  *slog.Logger
+}
+
+func (h *healthLog) report(err error) {
+	if err == nil {
+		if h.kind != "" {
+			h.log.Info(h.what+" works again", slog.String("after", h.kind))
+			h.kind = ""
+		}
+		return
+	}
+	kind := errorKind(err)
+	if kind == h.kind {
+		h.log.Debug(h.what+" still failing", slog.String("kind", kind), slog.String("error", err.Error()))
+		return
+	}
+	h.kind = kind
+	h.log.Error(h.what+" failed, retrying with backoff", slog.String("kind", kind), slog.String("error", err.Error()))
+}
+
+// errorKind classifies err coarsely enough that a repeated failure keeps the
+// same kind.
+func errorKind(err error) string {
+	var httpErr HTTPError
+	var netErr net.Error
+	switch {
+	case errors.Is(err, ErrRevokedAPIKey):
+		return "revoked api key"
+	case errors.Is(err, ErrInvalidAPIKey):
+		return "invalid api key"
+	case errors.Is(err, ErrUnauthorizedConnector):
+		return "unauthorized"
+	case errors.As(err, &httpErr):
+		return fmt.Sprintf("http status %d", httpErr.StatusCode)
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		return "timeout"
+	default:
+		return "transport error"
+	}
 }
 
 type getTasksResp struct {
@@ -443,31 +629,27 @@ func (c ConnectorManagerClient) call(ctx context.Context, method string, path st
 			logger.Warn("could not close response body properly", slog.String("error", e.Error()))
 		}
 	}()
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
+	var buf bytes.Buffer
+	if _, err = io.Copy(&buf, io.LimitReader(resp.Body, maxResponseBody+1)); err != nil {
 		return
 	}
+	if buf.Len() > maxResponseBody {
+		return fmt.Errorf("answer of the console to %s is over %d bytes", path, maxResponseBody)
+	}
+	respBody := buf.Bytes()
 
 	switch resp.StatusCode {
 	case http.StatusOK:
+		c.auth.set(false)
 	case http.StatusUnauthorized:
-		apiError := new(APIErrorResponse)
-		err = json.Unmarshal(respBody, apiError)
-		if err != nil {
-			logger.Error("could not parse api error response", slog.String("error", err.Error()))
-		}
-		err = NewHTTPError(resp.StatusCode, respBody)
-		switch apiError.Code {
-		case InvalidAPIKeyCode:
-			logger.Error("The API key is invalid. The connector may have been started with the wrong API key or has been deleted from the manager.")
-		case RevokedAPIKeyCode:
-			logger.Error("The API key has been revoked.")
-		default:
-			logger.Error("Could not connect to connector manager, unauthorized", slog.String("error", string(respBody)))
-		}
-		return errors.Join(ErrUnauthorizedConnector, err)
+		err = unauthorizedError(resp.StatusCode, respBody)
+		c.auth.set(true)
+		// Debug only: the callers get the error, and the polling logs it at
+		// ERROR once per change instead of once per request.
+		logger.Debug("console refused the api key", slog.String("path", path), slog.String("error", err.Error()))
+		return err
 	default:
-		err = NewHTTPError(resp.StatusCode, respBody)
+		err = NewHTTPError(resp.StatusCode, errorBody(respBody))
 		return
 	}
 
@@ -483,10 +665,61 @@ func (c ConnectorManagerClient) call(ctx context.Context, method string, path st
 	return
 }
 
+// unauthorizedError tells a revoked key from an unknown one when the console's
+// answer says which.
+func unauthorizedError(status int, body []byte) error {
+	reason := ErrUnauthorizedConnector
+	apiError := new(APIErrorResponse)
+	if err := json.Unmarshal(body, apiError); err != nil {
+		logger.Debug("could not parse api error response", slog.String("error", err.Error()))
+	}
+	switch apiError.Code {
+	case InvalidAPIKeyCode:
+		reason = ErrInvalidAPIKey
+	case RevokedAPIKeyCode:
+		reason = ErrRevokedAPIKey
+	}
+	return errors.Join(reason, NewHTTPError(status, errorBody(body)))
+}
+
+// Limits on the answers of the console, which may come from a proxy or a
+// hostile peer: maxResponseBody bounds the memory of one answer, maxErrorBody
+// what of it goes into errors and logs.
+const (
+	maxResponseBody = 8 << 20
+	maxErrorBody    = 1 << 10
+)
+
+func errorBody(body []byte) []byte {
+	if len(body) <= maxErrorBody {
+		return body
+	}
+	return body[:maxErrorBody]
+}
+
+// retryDo retries a GET answered by a 502 or not answered, for up to 3 s. Other
+// methods are sent once: the console may have stored a POST (an event, an
+// acknowledgement) before the error, and a retry would store it twice.
 func (c ConnectorManagerClient) retryDo(req *http.Request) (resp *http.Response, err error) {
+	opts := []backoff.RetryOption{
+		backoff.WithBackOff(backoff.NewExponentialBackOff()),
+		backoff.WithMaxElapsedTime(3 * time.Second),
+	}
+	if req.Method != http.MethodGet {
+		opts = append(opts, backoff.WithMaxTries(1))
+	}
+	attempt := 0
 	resp, err = backoff.Retry(
 		req.Context(),
 		func() (resp *http.Response, err error) {
+			// A retry must send the body again: the previous attempt consumed it.
+			if attempt > 0 && req.GetBody != nil {
+				req.Body, err = req.GetBody()
+				if err != nil {
+					return nil, backoff.Permanent(err)
+				}
+			}
+			attempt++
 			resp, err = c.httpClient.Do(req) //nolint:gosec // Base URL from client config, not user input
 			if err != nil {
 				logger.Debug("try http request error", slog.String("error", err.Error()))
@@ -494,15 +727,27 @@ func (c ConnectorManagerClient) retryDo(req *http.Request) (resp *http.Response,
 			}
 			if resp.StatusCode == http.StatusBadGateway {
 				logger.Debug("try http request error", slog.String("error", "bad gateway"))
-				err = errors.New("bad gateway")
-				return
+				discardBody(resp.Body)
+				return nil, NewHTTPError(http.StatusBadGateway, nil)
 			}
 			return
 		},
-		backoff.WithBackOff(backoff.NewExponentialBackOff()),
-		backoff.WithMaxElapsedTime(3*time.Second),
+		opts...,
 	)
 	return
+}
+
+// maxDiscardedBody bounds the read of an answer thrown away: draining it lets
+// the connection be reused, but a hostile peer must not keep us reading.
+const maxDiscardedBody = 64 << 10
+
+func discardBody(body io.ReadCloser) {
+	if _, err := io.Copy(io.Discard, io.LimitReader(body, maxDiscardedBody)); err != nil {
+		logger.Debug("could not drain response body", slog.String("error", err.Error()))
+	}
+	if err := body.Close(); err != nil {
+		logger.Debug("could not close response body", slog.String("error", err.Error()))
+	}
 }
 
 func (c ConnectorManagerClient) prepareRequest(ctx context.Context, method string, path string, body io.Reader) (req *http.Request, err error) {

@@ -12,6 +12,20 @@
 * HostConnector config: `filepath_filter` (`forbidden_paths`, `skipped_paths`: lists of Go regular expressions, at most 256 patterns per list, 1024 bytes each and 32 KiB in all; an empty, invalid or duplicated pattern is refused by the validation) and `unanalyzable_policy.analysis_error` (`error` default, `mitigate`, `pass`), which replace the `filepath_filter` and `error_filter` plugins of the host connector
   * Counted repeats (`{n}`, `{n,m}`) are limited to 100.
   * The size of a pattern is estimated from its parse tree, without compiling it: at most 512 instructions per pattern, 4096 in all, and 4096 rune ranges of character classes in all; the validation names the bound that is exceeded.
+* `ConnectorManagerClientConfig.OnKeyRefused func(refused bool)`: called with true when the console refuses the API key (any 401) and with false at the next accepted request, on these changes only
+* Sentinels `ErrRevokedAPIKey` and `ErrInvalidAPIKey`, both matching `ErrUnauthorizedConnector`
+
+### Changed
+
+* `Start` no longer returns after a 401 (revoked or invalid key) or a refused task acknowledgement: it keeps polling until its context ends, waiting after any error for an exponential backoff from 5 s to 60 s with ±20 % jitter instead of polling again at once. Migration: a caller that treated the return of `Start` as "key refused" uses `OnKeyRefused` instead
+* The SDK no longer logs each 401 at ERROR (now DEBUG): callers of `Register` and `Notify` log the error they get back. Polling errors are logged at ERROR only when their kind changes, and at INFO when the console answers again
+
+### Fixed
+
+* Every request to the console times out after 90 s: a half-open connection no longer blocks the polling forever
+* The `insecure` mode no longer disables TLS verification on `http.DefaultTransport` for the whole process
+* Only GET requests are retried (502 or no answer, for up to 3 s), with their body sent again; a POST (event, acknowledgement, metrics) is sent once, so the console never stores it twice. The body of each 502 answer is drained and closed
+* An answer of the console is read up to 8 MiB (over that the request fails), and at most 1 KiB of it goes into an `HTTPError`
 
 ### Security
 
