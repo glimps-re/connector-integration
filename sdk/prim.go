@@ -19,6 +19,9 @@ type PrimConfig struct {
 	// Without gateway (J0), PRIM calls the Anthropic API directly with this key. It is stored encrypted by the
 	// console like the other connector secrets and pushed to the agent with its config.
 	AnthropicAPIKey string `json:"anthropic_api_key,omitempty" yaml:"anthropic_api_key" mapstructure:"anthropic_api_key" password:"true" desc:"Anthropic API key (Console key), used only when no LLM gateway URL is set"`
+	// Development only: a Claude subscription token (claude setup-token) instead of an API key. It uses the
+	// subscription of the person who created it and its usage limits; costs are estimates, not billed.
+	ClaudeOAuthToken string `json:"claude_oauth_token,omitempty" yaml:"claude_oauth_token" mapstructure:"claude_oauth_token" password:"true" desc:"Development only: Claude subscription token from 'claude setup-token'. Takes precedence over AnthropicAPIKey; leave empty in production"`
 
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), PRIM itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
@@ -69,5 +72,6 @@ func (c *PrimConfig) Strip() any {
 	cc.GMalwarePassword = ""
 	cc.LLMGatewayKey = ""
 	cc.AnthropicAPIKey = ""
+	cc.ClaudeOAuthToken = ""
 	return cc
 }

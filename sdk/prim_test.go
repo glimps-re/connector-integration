@@ -58,7 +58,7 @@ func TestPrimConnectorType(t *testing.T) {
 }
 
 func TestPrimConfig(t *testing.T) {
-	valid := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc-prim","gmalware_password":"secret","llm_gateway_key":"sk-virtual","anthropic_api_key":"sk-ant"}`
+	valid := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc-prim","gmalware_password":"secret","llm_gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth"}`
 	t.Run("defaults are valid once the account is set", func(t *testing.T) {
 		config, err := BindAndValidateConfig(PrimKey, json.RawMessage(valid))
 		if err != nil {
@@ -68,7 +68,7 @@ func TestPrimConfig(t *testing.T) {
 		if !ok {
 			t.Fatal("Strip() must return a PrimConfig")
 		}
-		if stripped.GMalwarePassword != "" || stripped.LLMGatewayKey != "" || stripped.AnthropicAPIKey != "" {
+		if stripped.GMalwarePassword != "" || stripped.LLMGatewayKey != "" || stripped.AnthropicAPIKey != "" || stripped.ClaudeOAuthToken != "" {
 			t.Errorf("Strip() kept a secret: %+v", stripped)
 		}
 		if p, _ := config.(*PrimConfig); p.GMalwarePassword != "secret" {

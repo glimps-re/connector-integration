@@ -18,6 +18,9 @@ setup_steps:
       virtual key for PRIM on the gateway and fill `LLMGatewayURL` and `LLMGatewayKey`. The gateway is used
       whenever `LLMGatewayURL` is set.
 
+      During development only, `ClaudeOAuthToken` (from `claude setup-token`) can replace the API key: it uses
+      the Claude subscription of the person who created it, with its usage limits, and costs are only estimated.
+
       Keys are stored encrypted by the console and pushed to the agent with its configuration.
 launch_steps:
   - name: Launch PRIM
