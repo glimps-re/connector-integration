@@ -18,7 +18,7 @@ type EventHandler interface {
 var _ EventHandler = &Handler{}
 
 type Event interface {
-	MitigationEvent | TaskEvent | LogEvent | ErrorEvent | ResolutionEvent | QualificationEvent
+	MitigationEvent | TaskEvent | LogEvent | ErrorEvent | ResolutionEvent | QualificationEvent | ChatEvent
 }
 
 type EventType string
@@ -31,10 +31,11 @@ const (
 	Resolution EventType = "resolution"
 	// sent by agents (connector kind "agent")
 	Qualification EventType = "qualification"
+	Chat          EventType = "chat"
 )
 
 func (EventType) Values() []EventType {
-	return []EventType{TaskAck, Mitigation, Log, Error, Resolution, Qualification}
+	return []EventType{TaskAck, Mitigation, Log, Error, Resolution, Qualification, Chat}
 }
 
 // EventTypeTag is the validator tag validating an EventType.

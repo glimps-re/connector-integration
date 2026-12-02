@@ -109,6 +109,10 @@ func (a agentMock) Deepen(ctx context.Context, content DeepenActionContent) erro
 	return nil
 }
 
+func (a agentMock) Chat(ctx context.Context, content ChatActionContent) error {
+	return nil
+}
+
 type connectorMock struct{}
 
 func (connectorMock) Start(ctx context.Context) error                             { return nil }
@@ -149,6 +153,8 @@ func TestHandleAgentTask(t *testing.T) {
 		{name: "not an agent", connector: connectorMock{}, task: Task{Action: ActionQualify, Content: json.RawMessage(qualify)}, wantErr: true},
 		{name: "invalid json", connector: agent, task: Task{Action: ActionQualify, Content: json.RawMessage(`{`)}, wantErr: true},
 		{name: "deepen", connector: agent, task: Task{Action: ActionDeepen, Content: json.RawMessage(`{"qualification_id":"q1","action_id":"manual-reverse-1","type":"reverse","author":"bob"}`)}},
+		{name: "chat", connector: agent, task: Task{Action: ActionChat, Content: json.RawMessage(`{"conversation_id":"c1","message_id":"m2","text":"synthèse ?","history":[{"role":"user","text":"bonjour"}]}`)}},
+		{name: "chat without text", connector: agent, task: Task{Action: ActionChat, Content: json.RawMessage(`{"conversation_id":"c1","message_id":"m2"}`)}, wantErr: true},
 		{name: "deepen non deepening type", connector: agent, task: Task{Action: ActionDeepen, Content: json.RawMessage(`{"qualification_id":"q1","action_id":"a","type":"restore"}`)}, wantErr: true},
 	}
 	for _, tt := range tests {

@@ -86,6 +86,7 @@ type Agent interface {
 	Qualify(ctx context.Context, content QualifyActionContent) (err error)
 	ResolveAction(ctx context.Context, content ResolveActionContent) (err error)
 	Deepen(ctx context.Context, content DeepenActionContent) (err error)
+	Chat(ctx context.Context, content ChatActionContent) (err error)
 }
 
 type HTTPError struct {
@@ -225,7 +226,7 @@ func (c ConnectorManagerClient) Start(ctx context.Context, connector Connector) 
 					taskError = fmt.Sprintf("error restoring element %s, error: %s\n", restoreAction.ID, err.Error())
 					logger.Error(taskError)
 				}
-			case ActionQualify, ActionResolveAction, ActionDeepen:
+			case ActionQualify, ActionResolveAction, ActionDeepen, ActionChat:
 				taskError = c.handleAgentTask(ctx, connector, task)
 			default:
 				taskError = fmt.Sprintf("error unsupported task action %q", task.Action)
@@ -292,6 +293,17 @@ func (c ConnectorManagerClient) handleAgentTask(ctx context.Context, connector C
 		if err = agent.Deepen(ctx, content); err != nil {
 			return fmt.Sprintf("error deepening qualification %s, error: %v", content.QualificationID, err)
 		}
+	case ActionChat:
+		content := ChatActionContent{}
+		if err = json.Unmarshal(task.Content, &content); err != nil {
+			return fmt.Sprintf("error reading chat task, error: %v", err)
+		}
+		if err = v.Validate(content); err != nil {
+			return fmt.Sprintf("error invalid chat task, error: %v", err)
+		}
+		if err = agent.Chat(ctx, content); err != nil {
+			return fmt.Sprintf("error answering chat %s, error: %v", content.ConversationID, err)
+		}
 	}
 	return
 }
@@ -316,6 +328,8 @@ func (c ConnectorManagerClient) Notify(ctx context.Context, event any) (err erro
 		reqBody.EventType = events.Resolution
 	case events.QualificationEvent:
 		reqBody.EventType = events.Qualification
+	case events.ChatEvent:
+		reqBody.EventType = events.Chat
 	default:
 		err = errors.New("invalid type")
 		return

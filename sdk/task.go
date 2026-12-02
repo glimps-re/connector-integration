@@ -33,10 +33,12 @@ const (
 	ActionResolveAction ActionType = "resolve-action"
 	// an analyst asks for a deepening (reverse, capa, dynamic analysis) the agent did not propose
 	ActionDeepen ActionType = "deepen"
+	// a chat message of the console to answer (event chat)
+	ActionChat ActionType = "chat"
 )
 
 func (ActionType) Values() []ActionType {
-	return []ActionType{ActionUpdateConfig, ActionStop, ActionStart, ActionRestore, ActionQualify, ActionResolveAction, ActionDeepen}
+	return []ActionType{ActionUpdateConfig, ActionStop, ActionStart, ActionRestore, ActionQualify, ActionResolveAction, ActionDeepen, ActionChat}
 }
 
 // TaskActionTag is the validator tag validating an ActionType.
@@ -90,6 +92,21 @@ type DeepenActionContent struct {
 	Target          string                    `json:"target,omitempty" desc:"e.g. function addresses, file of the tree"`
 	Reason          string                    `json:"reason,omitempty" desc:"the question the deepening must answer"`
 	Author          string                    `json:"author"`
+}
+
+// ChatActionContent is a chat message of the console for an agent. History carries the previous turns of the
+// conversation (oldest first), so that the agent needs no state of its own.
+type ChatActionContent struct {
+	ConversationID string     `json:"conversation_id" validate:"required"`
+	MessageID      string     `json:"message_id" validate:"required" desc:"id the reply must carry"`
+	Text           string     `json:"text" validate:"required,max=4000"`
+	Author         string     `json:"author"`
+	History        []ChatTurn `json:"history,omitempty"`
+}
+
+type ChatTurn struct {
+	Role string `json:"role" validate:"oneof=user assistant"`
+	Text string `json:"text"`
 }
 
 type Decision string
