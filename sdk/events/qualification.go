@@ -72,6 +72,22 @@ type ProposedAction struct {
 	DecidedBy  string               `json:"decided_by,omitempty"`
 	DecidedAt  int64                `json:"decided_at,omitempty" desc:"unix timestamp, in seconds"`
 	Result     string               `json:"result,omitempty" desc:"where the action stands or how it ended, written by the agent (waiting, failure reason)"`
+	Priority   ActionPriority       `json:"priority,omitempty" validate:"omitempty,oneof=required optional" desc:"required (default when empty): an analyst decision is expected before the case is closed; optional: further investigation offered on a concluded case"`
+}
+
+// ActionPriority tells whether a proposed action keeps the case open.
+type ActionPriority string
+
+const (
+	// an analyst decision is expected: the qualification stays awaiting validation
+	ActionPriorityRequired ActionPriority = "required"
+	// further investigation offered on a case concluded with enough confidence: the qualification is done
+	ActionPriorityOptional ActionPriority = "optional"
+)
+
+// Optional tells whether the action is only offered to go further.
+func (a ProposedAction) Optional() bool {
+	return a.Priority == ActionPriorityOptional
 }
 
 // Execution is one run of the agent on a qualification.
