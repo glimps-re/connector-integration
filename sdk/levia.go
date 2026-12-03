@@ -84,9 +84,11 @@ type LeviaModelsConfig struct {
 
 type LeviaBudgetsConfig struct {
 	MaxCostUSDPerAnalysis float64  `json:"max_cost_usd_per_analysis" yaml:"max_cost_usd_per_analysis" mapstructure:"max_cost_usd_per_analysis" validate:"gt=0" desc:"Maximum LLM cost of one qualification, in USD"`
-	MaxCostUSDPerDay      float64  `json:"max_cost_usd_per_day" yaml:"max_cost_usd_per_day" mapstructure:"max_cost_usd_per_day" validate:"gt=0" desc:"Maximum LLM cost per day, in USD; beyond it qualifications stay queued"`
+	MaxCostUSDPerDay      float64  `json:"max_cost_usd_per_day" yaml:"max_cost_usd_per_day" mapstructure:"max_cost_usd_per_day" validate:"gt=0" desc:"Maximum LLM cost per day (qualifications, deepening and chat), in USD; beyond it qualifications stay queued and the chat does not answer"`
 	MaxTurns              int      `json:"max_turns" yaml:"max_turns" mapstructure:"max_turns" validate:"min=1" desc:"Maximum number of agent turns per qualification"`
 	Timeout               Duration `json:"timeout" yaml:"timeout" mapstructure:"timeout" desc:"Maximum duration of one qualification (e.g. '20m')"`
+	AlertPercent          int      `json:"alert_percent" yaml:"alert_percent" mapstructure:"alert_percent" validate:"min=0,max=100" desc:"Share of the daily cost ceiling at which the console shows an alert on Levia (0: default 80)"`
+	QueueAlert            int      `json:"queue_alert" yaml:"queue_alert" mapstructure:"queue_alert" validate:"min=0,max=10000" desc:"Number of queued qualifications at which the console shows an alert on Levia (0: default 50)"`
 }
 
 func (c *LeviaConfig) Strip() any {

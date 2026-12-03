@@ -722,6 +722,8 @@ func InitDefault(connectorType string) (config any, err error) {
 				MaxCostUSDPerDay:      20,
 				MaxTurns:              60,
 				Timeout:               Duration(20 * time.Minute),
+				AlertPercent:          80,
+				QueueAlert:            50,
 			},
 			Workers: 1,
 		}
