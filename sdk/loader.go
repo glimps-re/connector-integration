@@ -704,6 +704,7 @@ func InitDefault(connectorType string) (config any, err error) {
 				TPIgnoreScoreMin: 1000,
 				TNIgnoreScoreMax: 0,
 			},
+			CustomMCPServers: []LeviaMCPServer{},
 			OpenSearch: LeviaOpenSearchConfig{
 				Hash:           "autonomous",
 				IOC:            "on_approval",
@@ -819,10 +820,19 @@ func PatchConfig(connectorType string, rawActualConfig any, rawConfig json.RawMe
 			err = errors.New("invalid config")
 			return
 		}
+		previous := actualConfig.mcpSecrets()
+		// a list of MCP servers sent replaces the stored one, then the credentials left empty are restored
+		var keys map[string]json.RawMessage
+		if json.Unmarshal(rawConfig, &keys) == nil {
+			if _, ok := keys["custom_mcp_servers"]; ok {
+				actualConfig.CustomMCPServers = nil
+			}
+		}
 		err = BindAndValidateRaw(actualConfig, rawConfig)
 		if err != nil {
 			return
 		}
+		actualConfig.keepMCPSecrets(previous)
 		config = actualConfig
 	default:
 		err = errors.New("invalid connector type")

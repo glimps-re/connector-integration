@@ -201,3 +201,40 @@ func TestQualificationEventValidation(t *testing.T) {
 		t.Error("Validate(bad proposed action type) want error")
 	}
 }
+
+func TestLeviaConfig_CustomMCPSecrets(t *testing.T) {
+	raw := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc","gmalware_password":"secret",
+		"custom_mcp_servers":[{"name":"cmdb","url":"https://cmdb.example/mcp","auth_value":"Bearer t1","autonomous_tools":["host_owner"]},
+		{"name":"edr","url":"https://edr.example/mcp","auth_value":"Bearer t2"}]}`
+	config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw))
+	if err != nil {
+		t.Fatalf("BindAndValidateConfig() error = %v", err)
+	}
+	stripped, _ := config.(ConfigStripper).Strip().(LeviaConfig)
+	for _, s := range stripped.CustomMCPServers {
+		if s.AuthValue != "" {
+			t.Errorf("Strip() kept the credential of %s", s.Name)
+		}
+	}
+	if config.(*LeviaConfig).CustomMCPServers[0].AuthValue != "Bearer t1" {
+		t.Fatal("Strip() must not modify the original config")
+	}
+
+	// the console sends the list back without credentials, edr removed, a server added, a tool added to cmdb
+	patch := `{"custom_mcp_servers":[{"name":"cmdb","url":"https://cmdb.example/mcp","autonomous_tools":["host_owner","host_users"]},
+		{"name":"siem","url":"https://siem.example/mcp","auth_value":"Bearer t3"}]}`
+	patched, err := PatchConfig(LeviaKey, config, json.RawMessage(patch))
+	if err != nil {
+		t.Fatalf("PatchConfig() error = %v", err)
+	}
+	servers := patched.(*LeviaConfig).CustomMCPServers
+	if len(servers) != 2 || servers[0].AuthValue != "Bearer t1" || len(servers[0].AutonomousTools) != 2 || servers[1].AuthValue != "Bearer t3" {
+		t.Errorf("patched servers = %+v", servers)
+	}
+
+	// an update that does not send the list keeps it
+	kept, err := PatchConfig(LeviaKey, patched, json.RawMessage(`{"debug":true}`))
+	if err != nil || len(kept.(*LeviaConfig).CustomMCPServers) != 2 {
+		t.Errorf("list lost by an unrelated update: %+v, %v", kept, err)
+	}
+}

@@ -34,13 +34,14 @@ type LeviaConfig struct {
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
 
-	Actions        LeviaActionsConfig    `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
-	Deepening      LeviaDeepeningConfig  `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
-	Rules          LeviaRulesConfig      `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
-	OpenSearch     LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"Open web search of hashes, IOCs and strings, with rights per kind of query"`
-	FalseNegatives LeviaFNSearchConfig   `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
-	Models         LeviaModelsConfig     `json:"models" yaml:"models" mapstructure:"models" desc:"Model used at each step: claude-opus, claude-sonnet, claude-haiku (Anthropic API) or a kitt model (kitt-glm, kitt-qwen, kitt/<model id>)"`
-	Budgets        LeviaBudgetsConfig    `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
+	Actions          LeviaActionsConfig    `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
+	Deepening        LeviaDeepeningConfig  `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
+	Rules            LeviaRulesConfig      `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
+	CustomMCPServers []LeviaMCPServer      `json:"custom_mcp_servers" yaml:"custom_mcp_servers" mapstructure:"custom_mcp_servers" desc:"MCP servers of the client (CMDB, EDR, SIEM, internal IOC base) Levia may query; a tool not listed is refused"`
+	OpenSearch       LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"Open web search of hashes, IOCs and strings, with rights per kind of query"`
+	FalseNegatives   LeviaFNSearchConfig   `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
+	Models           LeviaModelsConfig     `json:"models" yaml:"models" mapstructure:"models" desc:"Model used at each step: claude-opus, claude-sonnet, claude-haiku (Anthropic API) or a kitt model (kitt-glm, kitt-qwen, kitt/<model id>)"`
+	Budgets          LeviaBudgetsConfig    `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
 	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" reconfigurable:"false" desc:"Number of qualifications processed in parallel (restart required)"`
 	Debug   bool `json:"debug" yaml:"debug" mapstructure:"debug" desc:"Enable debug log"`
@@ -58,6 +59,18 @@ type LeviaDeepeningConfig struct {
 	TargetConfidence string  `json:"target_confidence" yaml:"target_confidence" mapstructure:"target_confidence" validate:"omitempty,oneof=medium high" desc:"Confidence at which Levia stops deepening and closes the case (until_confident mode, default high)"`
 	MaxRounds        int     `json:"max_rounds" yaml:"max_rounds" mapstructure:"max_rounds" validate:"min=0,max=10" desc:"Maximum number of automatic deepening sessions per qualification (0: default 3)"`
 	MaxCostUSD       float64 `json:"max_cost_usd" yaml:"max_cost_usd" mapstructure:"max_cost_usd" validate:"gte=0" desc:"Maximum total LLM cost of one qualification, all sessions included, beyond which Levia stops deepening (USD, 0: default 5)"`
+}
+
+// LeviaMCPServer is an MCP server of the client (streamable HTTP only: nothing runs in the Levia container).
+// Its tools are refused unless listed: one cannot tell whether a tool of the client reads or acts.
+type LeviaMCPServer struct {
+	Name            string   `json:"name" yaml:"name" mapstructure:"name" validate:"required,max=32" desc:"Short name, lowercase letters, digits and dashes: prefix of its tools for Levia"`
+	URL             string   `json:"url" yaml:"url" mapstructure:"url" validate:"required,url" desc:"Streamable HTTP endpoint of the MCP server"`
+	Description     string   `json:"description" yaml:"description" mapstructure:"description" validate:"max=1000" desc:"What the server knows (given to Levia so that it knows when to use it)"`
+	AuthHeader      string   `json:"auth_header" yaml:"auth_header" mapstructure:"auth_header" desc:"Header carrying the credential (empty: Authorization)"`
+	AuthValue       string   `json:"auth_value,omitempty" yaml:"auth_value" mapstructure:"auth_value" password:"true" desc:"Credential sent in the header (e.g. 'Bearer <token>')"`
+	AutonomousTools []string `json:"autonomous_tools" yaml:"autonomous_tools" mapstructure:"autonomous_tools" desc:"Tools Levia may call on its own (read-only tools)"`
+	ApprovalTools   []string `json:"approval_tools" yaml:"approval_tools" mapstructure:"approval_tools" desc:"Tools Levia may only call after an analyst approved the exact call"`
 }
 
 // LeviaOpenSearchConfig sets what Levia may search on the web. A query tells a third party what is looked for:
@@ -105,6 +118,24 @@ type LeviaBudgetsConfig struct {
 	QueueAlert            int      `json:"queue_alert" yaml:"queue_alert" mapstructure:"queue_alert" validate:"min=0,max=10000" desc:"Number of queued qualifications at which the console shows an alert on Levia (0: default 50)"`
 }
 
+// keepMCPSecrets restores the credentials of MCP servers an update left empty (the console never shows them),
+// matched by server name.
+func (c *LeviaConfig) keepMCPSecrets(previous map[string]string) {
+	for i, s := range c.CustomMCPServers {
+		if s.AuthValue == "" {
+			c.CustomMCPServers[i].AuthValue = previous[s.Name]
+		}
+	}
+}
+
+func (c *LeviaConfig) mcpSecrets() map[string]string {
+	secrets := make(map[string]string, len(c.CustomMCPServers))
+	for _, s := range c.CustomMCPServers {
+		secrets[s.Name] = s.AuthValue
+	}
+	return secrets
+}
+
 func (c *LeviaConfig) Strip() any {
 	cc := *c
 	cc.GMalwarePassword = ""
@@ -112,5 +143,10 @@ func (c *LeviaConfig) Strip() any {
 	cc.AnthropicAPIKey = ""
 	cc.ClaudeOAuthToken = ""
 	cc.KittAPIKey = ""
+	cc.CustomMCPServers = make([]LeviaMCPServer, len(c.CustomMCPServers))
+	for i, s := range c.CustomMCPServers {
+		s.AuthValue = ""
+		cc.CustomMCPServers[i] = s
+	}
 	return cc
 }

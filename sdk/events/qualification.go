@@ -237,13 +237,15 @@ const (
 	ProposedReverse ProposedActionType = "reverse"
 	// open web search of a hash, IOC or string; the target lists the exact queries ("<kind>: <query>" per line)
 	ProposedOpenSearch ProposedActionType = "open_search"
+	// call of a tool of an MCP server of the client; the target is "<server>.<tool> <JSON arguments>"
+	ProposedCustomTool ProposedActionType = "custom_tool"
 )
 
 func (ProposedActionType) Values() []ProposedActionType {
 	return []ProposedActionType{
 		ProposedRestore, ProposedReportFP, ProposedReportFN, ProposedQuarantine,
 		ProposedEscalate, ProposedInformClient, ProposedResubmitDynamic, ProposedRequestCapa, ProposedReverse,
-		ProposedOpenSearch,
+		ProposedOpenSearch, ProposedCustomTool,
 	}
 }
 
