@@ -235,12 +235,15 @@ const (
 	ProposedRequestCapa ProposedActionType = "request_capa"
 	// targeted reverse engineering of the functions flagged by the engines
 	ProposedReverse ProposedActionType = "reverse"
+	// open web search of a hash, IOC or string; the target lists the exact queries ("<kind>: <query>" per line)
+	ProposedOpenSearch ProposedActionType = "open_search"
 )
 
 func (ProposedActionType) Values() []ProposedActionType {
 	return []ProposedActionType{
 		ProposedRestore, ProposedReportFP, ProposedReportFN, ProposedQuarantine,
 		ProposedEscalate, ProposedInformClient, ProposedResubmitDynamic, ProposedRequestCapa, ProposedReverse,
+		ProposedOpenSearch,
 	}
 }
 

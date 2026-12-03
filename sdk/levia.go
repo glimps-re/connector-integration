@@ -34,12 +34,13 @@ type LeviaConfig struct {
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
 
-	Actions        LeviaActionsConfig   `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
-	Deepening      LeviaDeepeningConfig `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
-	Rules          LeviaRulesConfig     `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
-	FalseNegatives LeviaFNSearchConfig  `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
-	Models         LeviaModelsConfig    `json:"models" yaml:"models" mapstructure:"models" desc:"Model used at each step: claude-opus, claude-sonnet, claude-haiku (Anthropic API) or a kitt model (kitt-glm, kitt-qwen, kitt/<model id>)"`
-	Budgets        LeviaBudgetsConfig   `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
+	Actions        LeviaActionsConfig    `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
+	Deepening      LeviaDeepeningConfig  `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
+	Rules          LeviaRulesConfig      `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
+	OpenSearch     LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"Open web search of hashes, IOCs and strings, with rights per kind of query"`
+	FalseNegatives LeviaFNSearchConfig   `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
+	Models         LeviaModelsConfig     `json:"models" yaml:"models" mapstructure:"models" desc:"Model used at each step: claude-opus, claude-sonnet, claude-haiku (Anthropic API) or a kitt model (kitt-glm, kitt-qwen, kitt/<model id>)"`
+	Budgets        LeviaBudgetsConfig    `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
 	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" reconfigurable:"false" desc:"Number of qualifications processed in parallel (restart required)"`
 	Debug   bool `json:"debug" yaml:"debug" mapstructure:"debug" desc:"Enable debug log"`
@@ -57,6 +58,19 @@ type LeviaDeepeningConfig struct {
 	TargetConfidence string  `json:"target_confidence" yaml:"target_confidence" mapstructure:"target_confidence" validate:"omitempty,oneof=medium high" desc:"Confidence at which Levia stops deepening and closes the case (until_confident mode, default high)"`
 	MaxRounds        int     `json:"max_rounds" yaml:"max_rounds" mapstructure:"max_rounds" validate:"min=0,max=10" desc:"Maximum number of automatic deepening sessions per qualification (0: default 3)"`
 	MaxCostUSD       float64 `json:"max_cost_usd" yaml:"max_cost_usd" mapstructure:"max_cost_usd" validate:"gte=0" desc:"Maximum total LLM cost of one qualification, all sessions included, beyond which Levia stops deepening (USD, 0: default 5)"`
+}
+
+// LeviaOpenSearchConfig sets what Levia may search on the web. A query tells a third party what is looked for:
+// a public hash says little, a string taken from a client file may say a lot (TLP:AMBER).
+type LeviaOpenSearchConfig struct {
+	Enabled        bool     `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Let Levia search the web through the mcp-opensearch service"`
+	EngineURL      string   `json:"engine_url" yaml:"engine_url" mapstructure:"engine_url" validate:"omitempty,url" desc:"SearXNG instance queried by mcp-opensearch (empty: http://searxng:8080)"`
+	Hash           string   `json:"hash" yaml:"hash" mapstructure:"hash" validate:"omitempty,oneof=off on_approval autonomous" desc:"Queries on a hash (sha256, sha1, md5): off, on_approval or autonomous (default autonomous)"`
+	IOC            string   `json:"ioc" yaml:"ioc" mapstructure:"ioc" validate:"omitempty,oneof=off on_approval autonomous" desc:"Queries on a domain, IP, URL or malware family: off, on_approval or autonomous (default on_approval)"`
+	Strings        string   `json:"strings" yaml:"strings" mapstructure:"strings" validate:"omitempty,oneof=off on_approval autonomous" desc:"Queries on a string, mutex, path or file name taken from the sample: off, on_approval or autonomous (default on_approval)"`
+	MaxQueries     int      `json:"max_queries" yaml:"max_queries" mapstructure:"max_queries" validate:"min=0,max=50" desc:"Maximum queries per agent session (0: default 10)"`
+	AllowedDomains []string `json:"allowed_domains" yaml:"allowed_domains" mapstructure:"allowed_domains" desc:"Only pages of these domains may be read (empty: any domain not denied)"`
+	DeniedDomains  []string `json:"denied_domains" yaml:"denied_domains" mapstructure:"denied_domains" desc:"Pages of these domains are never read"`
 }
 
 type LeviaRulesConfig struct {

@@ -88,7 +88,7 @@ type ResolveActionContent struct {
 type DeepenActionContent struct {
 	QualificationID string                    `json:"qualification_id" validate:"required"`
 	ActionID        string                    `json:"action_id" validate:"required"`
-	Type            events.ProposedActionType `json:"type" validate:"required,oneof=resubmit_dynamic request_capa reverse"`
+	Type            events.ProposedActionType `json:"type" validate:"required,oneof=resubmit_dynamic request_capa reverse open_search"`
 	Target          string                    `json:"target,omitempty" desc:"e.g. function addresses, file of the tree"`
 	Reason          string                    `json:"reason,omitempty" desc:"the question the deepening must answer"`
 	Author          string                    `json:"author"`

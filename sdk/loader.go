@@ -704,6 +704,14 @@ func InitDefault(connectorType string) (config any, err error) {
 				TPIgnoreScoreMin: 1000,
 				TNIgnoreScoreMax: 0,
 			},
+			OpenSearch: LeviaOpenSearchConfig{
+				Hash:           "autonomous",
+				IOC:            "on_approval",
+				Strings:        "on_approval",
+				MaxQueries:     10,
+				AllowedDomains: []string{},
+				DeniedDomains:  []string{},
+			},
 			FalseNegatives: LeviaFNSearchConfig{
 				ScoreMin:      0,
 				ScoreMax:      499,
