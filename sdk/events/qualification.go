@@ -239,13 +239,16 @@ const (
 	ProposedOpenSearch ProposedActionType = "open_search"
 	// call of a tool of an MCP server of the client; the target is "<server>.<tool> <JSON arguments>"
 	ProposedCustomTool ProposedActionType = "custom_tool"
+	// interactive sandbox of GLIMPS Malware, run by the analyst (the target is the link to the analysis); once the
+	// analyst marks it done (approve, observations in the comment), the agent requalifies
+	ProposedInteractiveSandbox ProposedActionType = "interactive_sandbox"
 )
 
 func (ProposedActionType) Values() []ProposedActionType {
 	return []ProposedActionType{
 		ProposedRestore, ProposedReportFP, ProposedReportFN, ProposedQuarantine,
 		ProposedEscalate, ProposedInformClient, ProposedResubmitDynamic, ProposedRequestCapa, ProposedReverse,
-		ProposedOpenSearch, ProposedCustomTool,
+		ProposedOpenSearch, ProposedCustomTool, ProposedInteractiveSandbox,
 	}
 }
 
