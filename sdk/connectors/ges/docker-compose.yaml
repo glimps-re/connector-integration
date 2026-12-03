@@ -1,0 +1,13 @@
+name: ges-connector
+services:
+  ges-connector:
+    image: glimpsre/ges-connector:latest
+    restart: unless-stopped
+    environment:
+      GES_CONSOLE_URL: {{ .URL }}
+      GES_CONSOLE_API_KEY: {{ .APIKey }}
+      GES_CONSOLE_INSECURE: {{ .Insecure }}
+    volumes:
+      - ges-state:/var/lib/ges-connector
+volumes:
+  ges-state:

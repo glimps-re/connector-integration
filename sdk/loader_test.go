@@ -22,6 +22,7 @@ func TestNewConnectorsTypesLoader(t *testing.T) {
 				SharepointKey: true,
 				HostKey:       true,
 				LeviaKey:      true,
+				GESKey:        true,
 			},
 		},
 	}

@@ -33,6 +33,7 @@ const (
 	SharepointKey = "sharepoint"
 	HostKey       = "host"
 	LeviaKey      = "levia"
+	GESKey        = "ges"
 
 	connectorsFolderName = "connectors"
 	helmFolderName       = "helm"
@@ -158,7 +159,7 @@ const (
 // These configs should contain directly a list of fields (no nested struct) whose name
 // are explicit enough (because their name are currently used as displayed name by the frontend).
 type ConnectorConfig interface {
-	DummyConfig | M365Config | ICAPConfig | SharepointConfig | HostConfig | LeviaConfig
+	DummyConfig | M365Config | ICAPConfig | SharepointConfig | HostConfig | LeviaConfig | GESConfig
 }
 
 // Connector *Config must satisfy this interface if it needs to lint some secrets
@@ -686,6 +687,13 @@ func InitDefault(connectorType string) (config any, err error) {
 			RecursiveExtractMaxFiles: 10000,
 			Paths:                    []string{},
 		}
+	case GESKey:
+		config = &GESConfig{
+			Verdicts:     []string{"phishing", "malware"},
+			PollInterval: Duration(time.Minute),
+			Backlog:      Duration(24 * time.Hour),
+			MaxPerPoll:   500,
+		}
 	case LeviaKey:
 		config = &LeviaConfig{
 			Trigger:          "manual",
@@ -805,6 +813,17 @@ func PatchConfig(connectorType string, rawActualConfig any, rawConfig json.RawMe
 		config = actualConfig
 	case HostKey:
 		actualConfig, ok := rawActualConfig.(*HostConfig)
+		if !ok {
+			err = errors.New("invalid config")
+			return
+		}
+		err = BindAndValidateRaw(actualConfig, rawConfig)
+		if err != nil {
+			return
+		}
+		config = actualConfig
+	case GESKey:
+		actualConfig, ok := rawActualConfig.(*GESConfig)
 		if !ok {
 			err = errors.New("invalid config")
 			return

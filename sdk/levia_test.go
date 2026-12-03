@@ -238,3 +238,20 @@ func TestLeviaConfig_CustomMCPSecrets(t *testing.T) {
 		t.Errorf("list lost by an unrelated update: %+v, %v", kept, err)
 	}
 }
+
+func TestGESConfig(t *testing.T) {
+	config, err := BindAndValidateConfig(GESKey, json.RawMessage(`{"ges_url":"https://ges.example","ges_username":"svc","ges_password":"secret"}`))
+	if err != nil {
+		t.Fatalf("BindAndValidateConfig() error = %v", err)
+	}
+	c := config.(*GESConfig)
+	if len(c.Verdicts) != 2 || c.MaxPerPoll != 500 || c.PollInterval.String() == "" {
+		t.Errorf("defaults = %+v", c)
+	}
+	if c.Strip().(GESConfig).GESPassword != "" {
+		t.Error("Strip() kept the password")
+	}
+	if _, err = BindAndValidateConfig(GESKey, json.RawMessage(`{"ges_url":"https://ges.example","ges_username":"svc","ges_password":"x","verdicts":["clean"]}`)); err == nil {
+		t.Error("verdict clean must be refused")
+	}
+}

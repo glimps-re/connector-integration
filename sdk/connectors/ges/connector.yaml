@@ -1,0 +1,24 @@
+name: GES (GLIMPS Email Security)
+description: |
+  Reports the emails GLIMPS Email Security detected (phishing, malware, and optionally suspect or spam) to the
+  console, one email mitigation per detection: subject, sender, recipients, GES rules and score, links to the
+  GLIMPS Malware analyses of the attachments. The agent Levia can then qualify them.
+
+  Read-only for now: the connector never changes anything in GES (releasing an email from quarantine comes later).
+mitigation_info_type: "email"
+setup_steps:
+  - name: Create a GES account for the connector
+    description: |
+      Create in GES a user dedicated to the connector, with read access to the emails of the client, and fill
+      `GESUsername` and `GESPassword`. The password is stored encrypted by the console.
+launch_steps:
+  - name: Launch the GES connector
+    description: |
+      Download the docker compose file and start it on a host that can reach GES and the console:
+
+      ```bash
+      docker compose up -d
+      ```
+
+      The connector keeps only its checkpoint (last email reported) in its volume. It never stores emails nor
+      attachments: GES gives the attachments in base64, the connector drops them.
