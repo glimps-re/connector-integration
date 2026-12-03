@@ -37,6 +37,7 @@ type LeviaConfig struct {
 	Actions          LeviaActionsConfig    `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
 	Deepening        LeviaDeepeningConfig  `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
 	Rules            LeviaRulesConfig      `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
+	GES              LeviaGESConfig        `json:"ges" yaml:"ges" mapstructure:"ges" desc:"Read access to GES (GLIMPS Email Security), to qualify the email mitigations of a GES connector"`
 	CustomMCPServers []LeviaMCPServer      `json:"custom_mcp_servers" yaml:"custom_mcp_servers" mapstructure:"custom_mcp_servers" desc:"MCP servers of the client (CMDB, EDR, SIEM, internal IOC base) Levia may query; a tool not listed is refused"`
 	OpenSearch       LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"Open web search of hashes, IOCs and strings, with rights per kind of query"`
 	FalseNegatives   LeviaFNSearchConfig   `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
@@ -59,6 +60,15 @@ type LeviaDeepeningConfig struct {
 	TargetConfidence string  `json:"target_confidence" yaml:"target_confidence" mapstructure:"target_confidence" validate:"omitempty,oneof=medium high" desc:"Confidence at which Levia stops deepening and closes the case (until_confident mode, default high)"`
 	MaxRounds        int     `json:"max_rounds" yaml:"max_rounds" mapstructure:"max_rounds" validate:"min=0,max=10" desc:"Maximum number of automatic deepening sessions per qualification (0: default 3)"`
 	MaxCostUSD       float64 `json:"max_cost_usd" yaml:"max_cost_usd" mapstructure:"max_cost_usd" validate:"gte=0" desc:"Maximum total LLM cost of one qualification, all sessions included, beyond which Levia stops deepening (USD, 0: default 5)"`
+}
+
+// LeviaGESConfig gives Levia read access to GES: the facts of the email it qualifies (headers, authentication,
+// links, rules, attachment verdicts); the body only once an analyst approved it.
+type LeviaGESConfig struct {
+	URL         string `json:"url" yaml:"url" mapstructure:"url" validate:"omitempty,url" desc:"GES URL (e.g. https://ges.example.glimps.re); empty: emails are not qualified"`
+	Username    string `json:"username" yaml:"username" mapstructure:"username" desc:"GES account of Levia (read access to the emails)"`
+	Password    string `json:"password,omitempty" yaml:"password" mapstructure:"password" password:"true" desc:"Password of the GES account"`
+	NoCertCheck bool   `json:"no_cert_check" yaml:"no_cert_check" mapstructure:"no_cert_check" desc:"Disable certificate check for GES"`
 }
 
 // LeviaMCPServer is an MCP server of the client (streamable HTTP only: nothing runs in the Levia container).
@@ -143,6 +153,7 @@ func (c *LeviaConfig) Strip() any {
 	cc.AnthropicAPIKey = ""
 	cc.ClaudeOAuthToken = ""
 	cc.KittAPIKey = ""
+	cc.GES.Password = ""
 	cc.CustomMCPServers = make([]LeviaMCPServer, len(c.CustomMCPServers))
 	for i, s := range c.CustomMCPServers {
 		s.AuthValue = ""

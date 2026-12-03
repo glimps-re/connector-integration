@@ -63,7 +63,7 @@ type QualifyActionContent struct {
 	InfoType          events.MitigationInfoType   `json:"info_type" validate:"omitempty,mitigation_infotype"`
 	Reason            events.MitigationReason     `json:"reason" validate:"omitempty,mitigation_reason"`
 	MitigationAction  events.MitigationAction     `json:"mitigation_action" validate:"omitempty,mitigation_action"`
-	SHA256            string                      `json:"sha256" validate:"required" desc:"required, sha256 of the file carrying the verdict"`
+	SHA256            string                      `json:"sha256" validate:"required_unless=InfoType email" desc:"sha256 of the file carrying the verdict; empty for an email mitigation"`
 	SID               string                      `json:"sid,omitempty" desc:"optional, GLIMPS Malware analysis id when known"`
 	GMalwareURLs      []string                    `json:"gmalware_urls,omitempty"`
 	Malwares          []string                    `json:"malwares,omitempty"`

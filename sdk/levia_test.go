@@ -255,3 +255,31 @@ func TestGESConfig(t *testing.T) {
 		t.Error("verdict clean must be refused")
 	}
 }
+
+func TestEmailQualificationWithoutSHA256(t *testing.T) {
+	validator, err := DefaultValidator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	email := QualifyActionContent{QualificationID: "q", SourceConnectorID: "ges", ElementID: "e1", InfoType: events.InfoTypeEmail, Trigger: events.TriggerManual}
+	if err = validator.Validate(email); err != nil {
+		t.Errorf("email without sha256 refused: %v", err)
+	}
+	file := email
+	file.InfoType = events.InfoTypeFile
+	if err = validator.Validate(file); err == nil {
+		t.Error("file without sha256 must be refused")
+	}
+	ev := events.QualificationEvent{ID: "q", Status: events.QualificationPending, ElementID: "e1", Trigger: events.TriggerManual}
+	if err = validator.Validate(ev); err != nil {
+		t.Errorf("email qualification event refused: %v", err)
+	}
+	ev.ElementID = ""
+	if err = validator.Validate(ev); err == nil {
+		t.Error("an event with neither sha256 nor element id must be refused")
+	}
+	c := LeviaConfig{GES: LeviaGESConfig{URL: "https://ges", Password: "secret"}}
+	if c.Strip().(LeviaConfig).GES.Password != "" {
+		t.Error("Strip() kept the GES password")
+	}
+}

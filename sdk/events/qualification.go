@@ -30,7 +30,7 @@ type QualificationEvent struct {
 
 	SourceConnectorID string               `json:"source_connector_id" desc:"connector that reported the mitigation (empty for a false negative candidate found in GLIMPS Malware)"`
 	ElementID         string               `json:"element_id"`
-	SHA256            string               `json:"sha256" validate:"required"`
+	SHA256            string               `json:"sha256" validate:"required_without=ElementID" desc:"sha256 of the file carrying the verdict; empty for an email (the element id identifies it)"`
 	SID               string               `json:"sid,omitempty" desc:"GLIMPS Malware analysis id"`
 	Filename          string               `json:"filename,omitempty"`
 	Trigger           QualificationTrigger `json:"trigger" validate:"required,qualification_trigger"`
@@ -242,13 +242,15 @@ const (
 	// interactive sandbox of GLIMPS Malware, run by the analyst (the target is the link to the analysis); once the
 	// analyst marks it done (approve, observations in the comment), the agent requalifies
 	ProposedInteractiveSandbox ProposedActionType = "interactive_sandbox"
+	// read the body of an email (personal data): the agent qualifies from headers, links and rules otherwise
+	ProposedReadEmailBody ProposedActionType = "read_email_body"
 )
 
 func (ProposedActionType) Values() []ProposedActionType {
 	return []ProposedActionType{
 		ProposedRestore, ProposedReportFP, ProposedReportFN, ProposedQuarantine,
 		ProposedEscalate, ProposedInformClient, ProposedResubmitDynamic, ProposedRequestCapa, ProposedReverse,
-		ProposedOpenSearch, ProposedCustomTool, ProposedInteractiveSandbox,
+		ProposedOpenSearch, ProposedCustomTool, ProposedInteractiveSandbox, ProposedReadEmailBody,
 	}
 }
 
