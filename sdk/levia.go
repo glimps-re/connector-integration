@@ -37,7 +37,7 @@ type LeviaConfig struct {
 	Actions          LeviaActionsConfig    `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
 	Deepening        LeviaDeepeningConfig  `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
 	Rules            LeviaRulesConfig      `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
-	CustomMCPServers []LeviaMCPServer      `json:"custom_mcp_servers" yaml:"custom_mcp_servers" mapstructure:"custom_mcp_servers" desc:"MCP servers of the client (CMDB, EDR, SIEM, internal IOC base) Levia may query; a tool not listed is refused"`
+	CustomMCPServers []LeviaMCPServer      `json:"custom_mcp_servers" yaml:"custom_mcp_servers" mapstructure:"custom_mcp_servers" validate:"dive" desc:"MCP servers of the client (CMDB, EDR, SIEM, internal IOC base) Levia may query; a tool not listed is refused"`
 	OpenSearch       LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"Open web search of hashes, IOCs and strings, with rights per kind of query"`
 	FalseNegatives   LeviaFNSearchConfig   `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
 	Models           LeviaModelsConfig     `json:"models" yaml:"models" mapstructure:"models" desc:"Model used at each step: claude-opus, claude-sonnet, claude-haiku (Anthropic API) or a kitt model (kitt-glm, kitt-qwen, kitt/<model id>)"`
@@ -61,11 +61,13 @@ type LeviaDeepeningConfig struct {
 	MaxCostUSD       float64 `json:"max_cost_usd" yaml:"max_cost_usd" mapstructure:"max_cost_usd" validate:"gte=0" desc:"Maximum total LLM cost of one qualification, all sessions included, beyond which Levia stops deepening (USD, 0: default 5)"`
 }
 
-// LeviaMCPServer is an MCP server of the client (streamable HTTP only: nothing runs in the Levia container).
+// LeviaMCPServer is an MCP server of the client, reached over the network (streamable HTTP or SSE: no stdio, nothing
+// of the client runs in the Levia container).
 // Its tools are refused unless listed: one cannot tell whether a tool of the client reads or acts.
 type LeviaMCPServer struct {
 	Name            string   `json:"name" yaml:"name" mapstructure:"name" validate:"required,max=32" desc:"Short name, lowercase letters, digits and dashes: prefix of its tools for Levia"`
-	URL             string   `json:"url" yaml:"url" mapstructure:"url" validate:"required,url" desc:"Streamable HTTP endpoint of the MCP server"`
+	URL             string   `json:"url" yaml:"url" mapstructure:"url" validate:"required,url" desc:"Endpoint of the MCP server (e.g. https://host/mcp for streamable HTTP, https://host/sse for SSE)"`
+	Transport       string   `json:"transport" yaml:"transport" mapstructure:"transport" validate:"omitempty,oneof=http sse" desc:"Transport of the MCP server: http (streamable HTTP, default) or sse (legacy HTTP+SSE)"`
 	Description     string   `json:"description" yaml:"description" mapstructure:"description" validate:"max=1000" desc:"What the server knows (given to Levia so that it knows when to use it)"`
 	AuthHeader      string   `json:"auth_header" yaml:"auth_header" mapstructure:"auth_header" desc:"Header carrying the credential (empty: Authorization)"`
 	AuthValue       string   `json:"auth_value,omitempty" yaml:"auth_value" mapstructure:"auth_value" password:"true" desc:"Credential sent in the header (e.g. 'Bearer <token>')"`
