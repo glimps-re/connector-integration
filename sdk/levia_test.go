@@ -373,6 +373,9 @@ func TestToolsCheckEventValidation(t *testing.T) {
 		{Name: "gmalware", Kind: "builtin", Status: "ok", LatencyMS: 120},
 		{Name: "misp", Kind: "mcp_server", Status: "error", Error: "unreachable"},
 		{Name: "ges", Kind: "builtin", Status: "not_configured"},
+		{Name: "claude_oauth", Kind: "llm", Status: "skipped", Models: []events.ModelCheck{
+			{Step: "qualification", Configured: "claude-sonnet", Sent: "claude-sonnet-5-5", Status: "skipped"},
+		}},
 	}}
 	if err = v.Validate(ok); err != nil {
 		t.Errorf("Validate(tools check) error = %v", err)
@@ -381,6 +384,11 @@ func TestToolsCheckEventValidation(t *testing.T) {
 	bad.Tools = []events.ToolCheck{{Name: "gmalware", Kind: "builtin", Status: "maybe"}}
 	if err = v.Validate(bad); err == nil {
 		t.Error("Validate(tool status maybe) want error")
+	}
+	bad = ok
+	bad.Tools = []events.ToolCheck{{Name: "kitt", Kind: "llm", Status: "ok", Models: []events.ModelCheck{{Step: "reverse"}}}}
+	if err = v.Validate(bad); err == nil {
+		t.Error("Validate(model without status) want error")
 	}
 	bad = ok
 	bad.Trigger = "cron"
