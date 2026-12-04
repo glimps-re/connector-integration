@@ -731,6 +731,7 @@ func InitDefault(connectorType string) (config any, err error) {
 				Submitters:    []string{},
 				MaxCandidates: 20,
 			},
+			LLM: LeviaLLMConfig{Provider: LeviaLLMAnthropic},
 			Models: LeviaModelsConfig{
 				Extraction:    "claude-haiku",
 				Qualification: "claude-sonnet",

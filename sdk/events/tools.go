@@ -23,6 +23,7 @@ type ToolCheck struct {
 	Tools        []string     `json:"tools,omitempty" desc:"tools found on the MCP server, or models offered by the LLM connection"`
 	MissingTools []string     `json:"missing_tools,omitempty" desc:"tools (or models) named in the configuration but absent from the server"`
 	Models       []ModelCheck `json:"models,omitempty" validate:"dive" desc:"llm: the steps that go through this connection"`
+	Warnings     []string     `json:"warnings,omitempty" desc:"settings that do not fit (e.g. a field filled but not used by the LLM provider chosen)"`
 }
 
 // ModelCheck is one step of the agent (extraction, qualification, reverse) on an LLM connection: the model named in

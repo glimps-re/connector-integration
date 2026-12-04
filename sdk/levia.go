@@ -1,6 +1,9 @@
 package sdk
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // LeviaConfig is the console-managed configuration of the Levia agent (GLIMPS Malware
 // false positive / false negative qualification). Prompts, detailed rules and LLM
@@ -16,23 +19,7 @@ import "encoding/json"
 type LeviaConfig struct {
 	Tools LeviaToolsConfig `json:"tools" yaml:"tools" mapstructure:"tools" desc:"Tools Levia relies on (MCP servers and services): where they are, how Levia authenticates, what it may do with them"`
 
-	LLMGatewayURL string `json:"llm_gateway_url" yaml:"llm_gateway_url" mapstructure:"llm_gateway_url" validate:"omitempty,url" desc:"LLM gateway URL (Anthropic format). Leave empty to call the Anthropic API directly"`
-	LLMGatewayKey string `json:"llm_gateway_key,omitempty" yaml:"llm_gateway_key" mapstructure:"llm_gateway_key" password:"true" desc:"Virtual key of Levia on the LLM gateway"`
-	// Without gateway (J0), Levia calls the Anthropic API directly with this key. It is stored encrypted by the
-	// console like the other connector secrets and pushed to the agent with its config.
-	AnthropicAPIKey string `json:"anthropic_api_key,omitempty" yaml:"anthropic_api_key" mapstructure:"anthropic_api_key" password:"true" desc:"Anthropic API key (Console key), used only when no LLM gateway URL is set"`
-	// Development only: a Claude subscription token (claude setup-token) instead of an API key. It uses the
-	// subscription of the person who created it and its usage limits; costs are estimates, not billed.
-	ClaudeOAuthToken string `json:"claude_oauth_token,omitempty" yaml:"claude_oauth_token" mapstructure:"claude_oauth_token" password:"true" desc:"Development only: Claude subscription token from 'claude setup-token'. Takes precedence over AnthropicAPIKey; leave empty in production"`
-
-	// kitt (GLIMPS LLM server, a LiteLLM gateway in front of the models of its provider): used for the steps whose
-	// model is a kitt model, by its stable alias (kitt-sonnet, kitt-haiku, kitt-opus) or kitt/<model>. The other
-	// steps keep the Anthropic API.
-	KittURL         string `json:"kitt_url" yaml:"kitt_url" mapstructure:"kitt_url" validate:"omitempty,url" desc:"kitt URL (e.g. https://kitt.glimps.lan), used for the steps whose model is a kitt model (kitt-sonnet, kitt-haiku, kitt-opus, kitt/<model>). Ignored when an LLM gateway URL is set"`
-	KittAPIKey      string `json:"kitt_api_key,omitempty" yaml:"kitt_api_key" mapstructure:"kitt_api_key" password:"true" desc:"kitt API key of this agent (given by the kitt team)"`
-	KittAPI         string `json:"kitt_api" yaml:"kitt_api" mapstructure:"kitt_api" validate:"omitempty,oneof=anthropic openai" desc:"anthropic (default): the agent calls the Anthropic route of kitt (LiteLLM /v1/messages) directly; openai: Levia translates to /v1/chat/completions itself"`
-	KittCACert      string `json:"kitt_ca_cert" yaml:"kitt_ca_cert" mapstructure:"kitt_ca_cert" desc:"PEM certificate of the authority that signed the kitt certificate, when it is not a public one (pasted on one line is fine)"`
-	KittNoCertCheck bool   `json:"kitt_no_cert_check" yaml:"kitt_no_cert_check" mapstructure:"kitt_no_cert_check" desc:"Disable certificate check for kitt (prefer KittCACert)"`
+	LLM LeviaLLMConfig `json:"llm" yaml:"llm" mapstructure:"llm" desc:"How Levia reaches its LLM: choose ONE provider and fill in only its fields (the others are ignored). kitt is apart: only for the steps whose model is a kitt model. Check with the Tools tab of Levia"`
 
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
@@ -41,11 +28,41 @@ type LeviaConfig struct {
 	Deepening      LeviaDeepeningConfig `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
 	Rules          LeviaRulesConfig     `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
 	FalseNegatives LeviaFNSearchConfig  `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
-	Models         LeviaModelsConfig    `json:"models" yaml:"models" mapstructure:"models" desc:"Model used at each step: claude-opus, claude-sonnet, claude-haiku (Anthropic API) or a kitt model by its alias (kitt-sonnet, kitt-haiku, kitt-opus) or kitt/<model>"`
+	Models         LeviaModelsConfig    `json:"models" yaml:"models" mapstructure:"models" desc:"Model of each step. Providers anthropic and claude_subscription: claude-haiku, claude-sonnet, claude-opus. Provider gateway: the names of the gateway (e.g. anthropic/claude-sonnet-5.5 on OpenRouter). kitt: kitt-haiku, kitt-sonnet, kitt-opus or kitt/<model>"`
 	Budgets        LeviaBudgetsConfig   `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
 	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" reconfigurable:"false" desc:"Number of qualifications processed in parallel (restart required)"`
 	Debug   bool `json:"debug" yaml:"debug" mapstructure:"debug" desc:"Enable debug log"`
+}
+
+// LLM providers: how every step whose model is not a kitt model reaches its LLM.
+const (
+	LeviaLLMAnthropic          = "anthropic"
+	LeviaLLMClaudeSubscription = "claude_subscription"
+	LeviaLLMGateway            = "gateway"
+)
+
+// LeviaLLMConfig is the LLM access of Levia: one provider, and only its fields are used. kitt serves the steps whose
+// model is a kitt model, whatever the provider.
+type LeviaLLMConfig struct {
+	Provider string `json:"provider" yaml:"provider" mapstructure:"provider" validate:"required,oneof=anthropic claude_subscription gateway" desc:"anthropic: Anthropic API key (production without gateway); claude_subscription: Claude subscription token, development only; gateway: an LLM gateway in the Anthropic format (OpenRouter, LiteLLM...)"`
+	// Stored encrypted by the console like the other connector secrets and pushed to the agent with its config.
+	AnthropicAPIKey string `json:"anthropic_api_key,omitempty" yaml:"anthropic_api_key" mapstructure:"anthropic_api_key" password:"true" desc:"Provider anthropic only: Anthropic API key (sk-ant-api...)"`
+	// Development only: it uses the subscription of the person who created it and its usage limits; costs are
+	// estimates, not billed.
+	ClaudeOAuthToken string          `json:"claude_oauth_token,omitempty" yaml:"claude_oauth_token" mapstructure:"claude_oauth_token" password:"true" desc:"Provider claude_subscription only (development): token from 'claude setup-token' (sk-ant-oat...)"`
+	GatewayURL       string          `json:"gateway_url" yaml:"gateway_url" mapstructure:"gateway_url" validate:"omitempty,url" desc:"Provider gateway only: URL of the gateway, Anthropic format (e.g. https://openrouter.ai/api)"`
+	GatewayKey       string          `json:"gateway_key,omitempty" yaml:"gateway_key" mapstructure:"gateway_key" password:"true" desc:"Provider gateway only: key of Levia on the gateway"`
+	Kitt             LeviaKittConfig `json:"kitt" yaml:"kitt" mapstructure:"kitt" desc:"kitt (GLIMPS LLM server): only for the steps whose model is a kitt model (kitt-sonnet, kitt-haiku, kitt-opus, kitt/<model>); leave empty otherwise"`
+}
+
+// LeviaKittConfig is kitt, a LiteLLM gateway in front of the models of its provider.
+type LeviaKittConfig struct {
+	URL         string `json:"url" yaml:"url" mapstructure:"url" validate:"omitempty,url" desc:"kitt URL (e.g. https://kitt.glimps.lan)"`
+	APIKey      string `json:"api_key,omitempty" yaml:"api_key" mapstructure:"api_key" password:"true" desc:"kitt API key of this agent (given by the kitt team)"`
+	API         string `json:"api" yaml:"api" mapstructure:"api" validate:"omitempty,oneof=anthropic openai" desc:"anthropic (default): the agent calls the Anthropic route of kitt (LiteLLM /v1/messages) directly; openai: Levia translates to /v1/chat/completions itself"`
+	CACert      string `json:"ca_cert" yaml:"ca_cert" mapstructure:"ca_cert" desc:"PEM certificate of the authority that signed the kitt certificate, when it is not a public one (pasted on one line is fine)"`
+	NoCertCheck bool   `json:"no_cert_check" yaml:"no_cert_check" mapstructure:"no_cert_check" desc:"Disable certificate check for kitt (prefer the CA certificate)"`
 }
 
 // LeviaToolsConfig gathers the tools of Levia. The built-in ones keep their rules in the agent (GLIMPS Malware
@@ -176,10 +193,10 @@ func (c *LeviaConfig) mcpSecrets() map[string]string {
 func (c *LeviaConfig) Strip() any {
 	cc := *c
 	cc.Tools.GMalware.Password = ""
-	cc.LLMGatewayKey = ""
-	cc.AnthropicAPIKey = ""
-	cc.ClaudeOAuthToken = ""
-	cc.KittAPIKey = ""
+	cc.LLM.GatewayKey = ""
+	cc.LLM.AnthropicAPIKey = ""
+	cc.LLM.ClaudeOAuthToken = ""
+	cc.LLM.Kitt.APIKey = ""
 	cc.Tools.GES.Password = ""
 	cc.Tools.MCPServers = make([]LeviaMCPServer, len(c.Tools.MCPServers))
 	for i, s := range c.Tools.MCPServers {
@@ -201,13 +218,82 @@ type leviaLegacyTools struct {
 	CustomMCPServers    json.RawMessage `json:"custom_mcp_servers"`
 }
 
+// leviaLegacyLLM are the places of the LLM settings before the LLM section (v0.5): moved into LLM when read, with
+// the provider deduced from what was set, in the order the agent used (gateway, subscription token, API key).
+type leviaLegacyLLM struct {
+	LLMGatewayURL    *string `json:"llm_gateway_url"`
+	LLMGatewayKey    *string `json:"llm_gateway_key"`
+	AnthropicAPIKey  *string `json:"anthropic_api_key"`
+	ClaudeOAuthToken *string `json:"claude_oauth_token"`
+	KittURL          *string `json:"kitt_url"`
+	KittAPIKey       *string `json:"kitt_api_key"`
+	KittAPI          *string `json:"kitt_api"`
+	KittCACert       *string `json:"kitt_ca_cert"`
+	KittNoCertCheck  *bool   `json:"kitt_no_cert_check"`
+	LLM              *struct {
+		Provider *string `json:"provider"`
+	} `json:"llm"`
+}
+
+// leviaOAuthPrefix starts the Claude subscription tokens (claude setup-token); API keys start with sk-ant-api.
+const leviaOAuthPrefix = "sk-ant-oat"
+
+func setIf[T any](dst *T, src *T) bool {
+	if src == nil {
+		return false
+	}
+	*dst = *src
+	return true
+}
+
+func (c *LeviaConfig) migrateLLM(legacy leviaLegacyLLM) {
+	l := &c.LLM
+	found := false
+	for _, set := range []bool{
+		setIf(&l.GatewayURL, legacy.LLMGatewayURL),
+		setIf(&l.GatewayKey, legacy.LLMGatewayKey),
+		setIf(&l.AnthropicAPIKey, legacy.AnthropicAPIKey),
+		setIf(&l.ClaudeOAuthToken, legacy.ClaudeOAuthToken),
+		setIf(&l.Kitt.URL, legacy.KittURL),
+		setIf(&l.Kitt.APIKey, legacy.KittAPIKey),
+		setIf(&l.Kitt.API, legacy.KittAPI),
+		setIf(&l.Kitt.CACert, legacy.KittCACert),
+		setIf(&l.Kitt.NoCertCheck, legacy.KittNoCertCheck),
+	} {
+		found = found || set
+	}
+	if !found {
+		return
+	}
+	// a subscription token pasted in the API key field (the agent accepted it there)
+	if l.ClaudeOAuthToken == "" && strings.HasPrefix(l.AnthropicAPIKey, leviaOAuthPrefix) {
+		l.ClaudeOAuthToken, l.AnthropicAPIKey = l.AnthropicAPIKey, ""
+	}
+	if legacy.LLM != nil && legacy.LLM.Provider != nil {
+		return // the provider was chosen explicitly
+	}
+	switch {
+	case l.GatewayURL != "":
+		l.Provider = LeviaLLMGateway
+	case l.ClaudeOAuthToken != "":
+		l.Provider = LeviaLLMClaudeSubscription
+	default:
+		l.Provider = LeviaLLMAnthropic
+	}
+}
+
 // UnmarshalJSON decodes into the current value (fields absent from data are kept, as for any update) and moves
-// the tools found at their v0.4 places into Tools.
+// the tools found at their v0.4 places into Tools, and the LLM settings found at their v0.5 places into LLM.
 func (c *LeviaConfig) UnmarshalJSON(data []byte) error {
 	type plain LeviaConfig
 	if err := json.Unmarshal(data, (*plain)(c)); err != nil {
 		return err
 	}
+	var legacyLLM leviaLegacyLLM
+	if err := json.Unmarshal(data, &legacyLLM); err != nil {
+		return err
+	}
+	c.migrateLLM(legacyLLM)
 	var legacy leviaLegacyTools
 	if err := json.Unmarshal(data, &legacy); err != nil {
 		return err

@@ -60,8 +60,18 @@ func TestLeviaConnectorType(t *testing.T) {
 	if f := fields["trigger"]; len(f.Enum) != 3 {
 		t.Errorf("trigger enum = %v, want manual autonomous both", f.Enum)
 	}
-	if f := fields["anthropic_api_key"]; !f.Password || f.Required {
-		t.Errorf("anthropic_api_key = %+v, want an optional password field", f)
+	llm := map[string]ConfigField{}
+	for _, f := range fields["llm"].Properties {
+		llm[f.Key] = f
+	}
+	if f := llm["anthropic_api_key"]; !f.Password || f.Required {
+		t.Errorf("llm.anthropic_api_key = %+v, want an optional password field", f)
+	}
+	if f := llm["provider"]; len(f.Enum) != 3 || f.DefaultValue != "anthropic" {
+		t.Errorf("llm.provider = %+v, want 3 providers, anthropic by default", f)
+	}
+	if _, old := fields["llm_gateway_url"]; old {
+		t.Error("llm_gateway_url must have moved into llm")
 	}
 	if f := fields["workers"]; f.Reconfigurable {
 		t.Error("workers must not be reconfigurable")
@@ -76,7 +86,7 @@ func TestLeviaConnectorType(t *testing.T) {
 }
 
 func TestLeviaConfig(t *testing.T) {
-	valid := `{"tools":{"gmalware":{"expert_url":"https://gmalware.example","username":"svc-levia","password":"secret"}},"llm_gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt_url":"https://kitt.glimps.lan","kitt_api_key":"kitt-key"}`
+	valid := `{"tools":{"gmalware":{"expert_url":"https://gmalware.example","username":"svc-levia","password":"secret"}},"llm":{"provider":"gateway","gateway_url":"https://openrouter.ai/api","gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt":{"url":"https://kitt.glimps.lan","api_key":"kitt-key"}}}`
 	t.Run("defaults are valid once the account is set", func(t *testing.T) {
 		config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(valid))
 		if err != nil {
@@ -86,11 +96,17 @@ func TestLeviaConfig(t *testing.T) {
 		if !ok {
 			t.Fatal("Strip() must return a LeviaConfig")
 		}
-		if stripped.Tools.GMalware.Password != "" || stripped.LLMGatewayKey != "" || stripped.AnthropicAPIKey != "" || stripped.ClaudeOAuthToken != "" || stripped.KittAPIKey != "" {
+		if stripped.Tools.GMalware.Password != "" || stripped.LLM.GatewayKey != "" || stripped.LLM.AnthropicAPIKey != "" || stripped.LLM.ClaudeOAuthToken != "" || stripped.LLM.Kitt.APIKey != "" {
 			t.Errorf("Strip() kept a secret: %+v", stripped)
 		}
 		if p, _ := config.(*LeviaConfig); p.Tools.GMalware.Password != "secret" {
 			t.Error("Strip() must not modify the original config")
+		}
+	})
+	t.Run("unknown provider", func(t *testing.T) {
+		raw := `{"tools":{"gmalware":{"expert_url":"https://g.example","username":"u","password":"p"}},"llm":{"provider":"openai"}}`
+		if _, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw)); err == nil {
+			t.Error("BindAndValidateConfig(provider openai) want error")
 		}
 	})
 	t.Run("missing account", func(t *testing.T) {
@@ -394,5 +410,40 @@ func TestToolsCheckEventValidation(t *testing.T) {
 	bad.Trigger = "cron"
 	if err = v.Validate(bad); err == nil {
 		t.Error("Validate(trigger cron) want error")
+	}
+}
+
+func TestLeviaLLMMigration(t *testing.T) {
+	account := `"tools":{"gmalware":{"expert_url":"https://g.example","username":"u","password":"p"}}`
+	tests := []struct {
+		name, raw, provider string
+		check               func(LeviaLLMConfig) bool
+	}{
+		{"gateway wins as before", `{` + account + `,"llm_gateway_url":"https://openrouter.ai/api/v1","llm_gateway_key":"k","claude_oauth_token":"sk-ant-oat01-x"}`,
+			LeviaLLMGateway, func(l LeviaLLMConfig) bool {
+				return l.GatewayURL == "https://openrouter.ai/api/v1" && l.GatewayKey == "k"
+			}},
+		{"subscription token", `{` + account + `,"claude_oauth_token":"sk-ant-oat01-x","anthropic_api_key":"sk-ant-api03-y"}`,
+			LeviaLLMClaudeSubscription, func(l LeviaLLMConfig) bool { return l.AnthropicAPIKey == "sk-ant-api03-y" }},
+		{"token pasted in the API key field", `{` + account + `,"anthropic_api_key":"sk-ant-oat01-x"}`,
+			LeviaLLMClaudeSubscription, func(l LeviaLLMConfig) bool { return l.ClaudeOAuthToken == "sk-ant-oat01-x" && l.AnthropicAPIKey == "" }},
+		{"API key and kitt", `{` + account + `,"anthropic_api_key":"sk-ant-api03-y","kitt_url":"https://kitt.glimps.lan","kitt_api_key":"kk","kitt_api":"openai","kitt_no_cert_check":true}`,
+			LeviaLLMAnthropic, func(l LeviaLLMConfig) bool {
+				return l.Kitt.URL == "https://kitt.glimps.lan" && l.Kitt.APIKey == "kk" && l.Kitt.API == "openai" && l.Kitt.NoCertCheck
+			}},
+		{"new format untouched", `{` + account + `,"llm":{"provider":"claude_subscription","claude_oauth_token":"sk-ant-oat01-x"}}`,
+			LeviaLLMClaudeSubscription, func(l LeviaLLMConfig) bool { return l.ClaudeOAuthToken == "sk-ant-oat01-x" }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(tt.raw))
+			if err != nil {
+				t.Fatalf("BindAndValidateConfig() error = %v", err)
+			}
+			l := config.(*LeviaConfig).LLM
+			if l.Provider != tt.provider || !tt.check(l) {
+				t.Errorf("LLM = %+v, want provider %s", l, tt.provider)
+			}
+		})
 	}
 }
