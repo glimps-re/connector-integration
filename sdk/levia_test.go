@@ -283,3 +283,14 @@ func TestEmailQualificationWithoutSHA256(t *testing.T) {
 		t.Error("Strip() kept the GES password")
 	}
 }
+
+func TestLeviaConfig_CustomMCPTransport(t *testing.T) {
+	account := `"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc","gmalware_password":"secret"`
+	for transport, ok := range map[string]bool{``: true, `"transport":"http",`: true, `"transport":"sse",`: true, `"transport":"stdio",`: false} {
+		raw := `{` + account + `,"custom_mcp_servers":[{"name":"misp",` + transport + `"url":"http://misp.example/sse"}]}`
+		_, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw))
+		if (err == nil) != ok {
+			t.Errorf("transport %q: error = %v, want valid %v", transport, err, ok)
+		}
+	}
+}
