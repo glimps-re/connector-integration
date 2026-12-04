@@ -712,14 +712,16 @@ func InitDefault(connectorType string) (config any, err error) {
 				TPIgnoreScoreMin: 1000,
 				TNIgnoreScoreMax: 0,
 			},
-			CustomMCPServers: []LeviaMCPServer{},
-			OpenSearch: LeviaOpenSearchConfig{
-				Hash:           "autonomous",
-				IOC:            "on_approval",
-				Strings:        "on_approval",
-				MaxQueries:     10,
-				AllowedDomains: []string{},
-				DeniedDomains:  []string{},
+			Tools: LeviaToolsConfig{
+				MCPServers: []LeviaMCPServer{},
+				OpenSearch: LeviaOpenSearchConfig{
+					Hash:           "autonomous",
+					IOC:            "on_approval",
+					Strings:        "on_approval",
+					MaxQueries:     10,
+					AllowedDomains: []string{},
+					DeniedDomains:  []string{},
+				},
 			},
 			FalseNegatives: LeviaFNSearchConfig{
 				ScoreMin:      0,
@@ -841,11 +843,8 @@ func PatchConfig(connectorType string, rawActualConfig any, rawConfig json.RawMe
 		}
 		previous := actualConfig.mcpSecrets()
 		// a list of MCP servers sent replaces the stored one, then the credentials left empty are restored
-		var keys map[string]json.RawMessage
-		if json.Unmarshal(rawConfig, &keys) == nil {
-			if _, ok := keys["custom_mcp_servers"]; ok {
-				actualConfig.CustomMCPServers = nil
-			}
+		if leviaSendsMCPServers(rawConfig) {
+			actualConfig.Tools.MCPServers = nil
 		}
 		err = BindAndValidateRaw(actualConfig, rawConfig)
 		if err != nil {

@@ -1,5 +1,7 @@
 package sdk
 
+import "encoding/json"
+
 // LeviaConfig is the console-managed configuration of the Levia agent (GLIMPS Malware
 // false positive / false negative qualification). Prompts, detailed rules and LLM
 // gateway routes stay in the agent repository (prim.yaml); only the settings an
@@ -7,12 +9,12 @@ package sdk
 //
 // Levia does not embed CommonConnectorConfig: it does not submit files, and the
 // GLIMPS Malware expert API refuses "lite" submission tokens, so it authenticates
-// with a dedicated service account.
+// with a dedicated service account (Tools.GMalware).
+//
+// Everything Levia relies on to read or act (MCP servers and services: GLIMPS Malware, GES, open search,
+// scriptlab, MCP servers of the client) is set in one place, Tools: its URL, credentials and rights.
 type LeviaConfig struct {
-	GMalwareExpertURL   string `json:"gmalware_expert_url" yaml:"gmalware_expert_url" mapstructure:"gmalware_expert_url" validate:"required,url" desc:"GLIMPS Malware expert API URL (e.g. https://<instance>/api/expert)"`
-	GMalwareUsername    string `json:"gmalware_username" yaml:"gmalware_username" mapstructure:"gmalware_username" validate:"required" desc:"GLIMPS Malware service account dedicated to Levia (submission tokens are refused by the expert API)"`
-	GMalwarePassword    string `json:"gmalware_password,omitempty" yaml:"gmalware_password" mapstructure:"gmalware_password" password:"true" validate:"required" desc:"Password of the GLIMPS Malware service account"`
-	GMalwareNoCertCheck bool   `json:"gmalware_no_cert_check" yaml:"gmalware_no_cert_check" mapstructure:"gmalware_no_cert_check" desc:"Disable certificate check for GLIMPS Malware"`
+	Tools LeviaToolsConfig `json:"tools" yaml:"tools" mapstructure:"tools" desc:"Tools Levia relies on (MCP servers and services): where they are, how Levia authenticates, what it may do with them"`
 
 	LLMGatewayURL string `json:"llm_gateway_url" yaml:"llm_gateway_url" mapstructure:"llm_gateway_url" validate:"omitempty,url" desc:"LLM gateway URL (Anthropic format). Leave empty to call the Anthropic API directly"`
 	LLMGatewayKey string `json:"llm_gateway_key,omitempty" yaml:"llm_gateway_key" mapstructure:"llm_gateway_key" password:"true" desc:"Virtual key of Levia on the LLM gateway"`
@@ -35,18 +37,39 @@ type LeviaConfig struct {
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
 
-	Actions          LeviaActionsConfig    `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
-	Deepening        LeviaDeepeningConfig  `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
-	Rules            LeviaRulesConfig      `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
-	GES              LeviaGESConfig        `json:"ges" yaml:"ges" mapstructure:"ges" desc:"Read access to GES (GLIMPS Email Security), to qualify the email mitigations of a GES connector"`
-	CustomMCPServers []LeviaMCPServer      `json:"custom_mcp_servers" yaml:"custom_mcp_servers" mapstructure:"custom_mcp_servers" validate:"dive" desc:"MCP servers of the client (CMDB, EDR, SIEM, internal IOC base) Levia may query; a tool not listed is refused"`
-	OpenSearch       LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"Open web search of hashes, IOCs and strings, with rights per kind of query"`
-	FalseNegatives   LeviaFNSearchConfig   `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
-	Models           LeviaModelsConfig     `json:"models" yaml:"models" mapstructure:"models" desc:"Model used at each step: claude-opus, claude-sonnet, claude-haiku (Anthropic API) or a kitt model by its alias (kitt-sonnet, kitt-haiku, kitt-opus) or kitt/<model>"`
-	Budgets          LeviaBudgetsConfig    `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
+	Actions        LeviaActionsConfig   `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
+	Deepening      LeviaDeepeningConfig `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
+	Rules          LeviaRulesConfig     `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
+	FalseNegatives LeviaFNSearchConfig  `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
+	Models         LeviaModelsConfig    `json:"models" yaml:"models" mapstructure:"models" desc:"Model used at each step: claude-opus, claude-sonnet, claude-haiku (Anthropic API) or a kitt model by its alias (kitt-sonnet, kitt-haiku, kitt-opus) or kitt/<model>"`
+	Budgets        LeviaBudgetsConfig   `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
 	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" reconfigurable:"false" desc:"Number of qualifications processed in parallel (restart required)"`
 	Debug   bool `json:"debug" yaml:"debug" mapstructure:"debug" desc:"Enable debug log"`
+}
+
+// LeviaToolsConfig gathers the tools of Levia. The built-in ones keep their rules in the agent (GLIMPS Malware
+// read-only, email body on approval); MCP servers of the client get rights per tool.
+type LeviaToolsConfig struct {
+	GMalware   LeviaGMalwareTool     `json:"gmalware" yaml:"gmalware" mapstructure:"gmalware" desc:"GLIMPS Malware, read through the GMalware MCP server embedded in Levia (read-only: nothing is submitted nor downloaded)"`
+	GES        LeviaGESConfig        `json:"ges" yaml:"ges" mapstructure:"ges" desc:"Read access to GES (GLIMPS Email Security), to qualify the email mitigations of a GES connector"`
+	OpenSearch LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"Open web search of hashes, IOCs and strings (mcp-opensearch service), with rights per kind of query"`
+	ScriptLab  LeviaScriptLabTool    `json:"scriptlab" yaml:"scriptlab" mapstructure:"scriptlab" desc:"Targeted reverse once an analyst approved it (mcp-scriptlab service in front of cti-chain: script-lab, Ghidra, RePythonNET)"`
+	MCPServers []LeviaMCPServer      `json:"mcp_servers" yaml:"mcp_servers" mapstructure:"mcp_servers" validate:"dive" desc:"MCP servers of the client (CMDB, EDR, SIEM, internal IOC base, sample warehouse) Levia may query; a tool not listed is refused"`
+}
+
+// LeviaGMalwareTool is the GLIMPS Malware account of Levia. The expert API refuses submission tokens: a
+// dedicated service account is required.
+type LeviaGMalwareTool struct {
+	ExpertURL   string `json:"expert_url" yaml:"expert_url" mapstructure:"expert_url" validate:"required,url" desc:"GLIMPS Malware expert API URL (e.g. https://<instance>/api/expert)"`
+	Username    string `json:"username" yaml:"username" mapstructure:"username" validate:"required" desc:"GLIMPS Malware service account dedicated to Levia (submission tokens are refused by the expert API)"`
+	Password    string `json:"password,omitempty" yaml:"password" mapstructure:"password" password:"true" validate:"required" desc:"Password of the GLIMPS Malware service account"`
+	NoCertCheck bool   `json:"no_cert_check" yaml:"no_cert_check" mapstructure:"no_cert_check" desc:"Disable certificate check for GLIMPS Malware"`
+}
+
+// LeviaScriptLabTool locates mcp-scriptlab, the only component that reaches cti-chain (through docker-proxy).
+type LeviaScriptLabTool struct {
+	URL string `json:"url" yaml:"url" mapstructure:"url" validate:"omitempty,url" desc:"mcp-scriptlab endpoint (e.g. http://scriptlab:8000/mcp); empty: LEVIA_SCRIPTLAB_URL of the agent, else an approved reverse is recorded as waiting"`
 }
 
 type LeviaActionsConfig struct {
@@ -89,6 +112,7 @@ type LeviaMCPServer struct {
 // LeviaOpenSearchConfig sets what Levia may search on the web. A query tells a third party what is looked for:
 // a public hash says little, a string taken from a client file may say a lot (TLP:AMBER).
 type LeviaOpenSearchConfig struct {
+	URL            string   `json:"url" yaml:"url" mapstructure:"url" validate:"omitempty,url" desc:"mcp-opensearch endpoint (e.g. http://opensearch:8000/mcp); empty: LEVIA_OPENSEARCH_URL of the agent, else the search is off"`
 	Enabled        bool     `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Let Levia search the web through the mcp-opensearch service"`
 	EngineURL      string   `json:"engine_url" yaml:"engine_url" mapstructure:"engine_url" validate:"omitempty,url" desc:"SearXNG instance queried by mcp-opensearch (empty: http://searxng:8080)"`
 	Hash           string   `json:"hash" yaml:"hash" mapstructure:"hash" validate:"omitempty,oneof=off on_approval autonomous" desc:"Queries on a hash (sha256, sha1, md5): off, on_approval or autonomous (default autonomous)"`
@@ -134,16 +158,16 @@ type LeviaBudgetsConfig struct {
 // keepMCPSecrets restores the credentials of MCP servers an update left empty (the console never shows them),
 // matched by server name.
 func (c *LeviaConfig) keepMCPSecrets(previous map[string]string) {
-	for i, s := range c.CustomMCPServers {
+	for i, s := range c.Tools.MCPServers {
 		if s.AuthValue == "" {
-			c.CustomMCPServers[i].AuthValue = previous[s.Name]
+			c.Tools.MCPServers[i].AuthValue = previous[s.Name]
 		}
 	}
 }
 
 func (c *LeviaConfig) mcpSecrets() map[string]string {
-	secrets := make(map[string]string, len(c.CustomMCPServers))
-	for _, s := range c.CustomMCPServers {
+	secrets := make(map[string]string, len(c.Tools.MCPServers))
+	for _, s := range c.Tools.MCPServers {
 		secrets[s.Name] = s.AuthValue
 	}
 	return secrets
@@ -151,16 +175,85 @@ func (c *LeviaConfig) mcpSecrets() map[string]string {
 
 func (c *LeviaConfig) Strip() any {
 	cc := *c
-	cc.GMalwarePassword = ""
+	cc.Tools.GMalware.Password = ""
 	cc.LLMGatewayKey = ""
 	cc.AnthropicAPIKey = ""
 	cc.ClaudeOAuthToken = ""
 	cc.KittAPIKey = ""
-	cc.GES.Password = ""
-	cc.CustomMCPServers = make([]LeviaMCPServer, len(c.CustomMCPServers))
-	for i, s := range c.CustomMCPServers {
+	cc.Tools.GES.Password = ""
+	cc.Tools.MCPServers = make([]LeviaMCPServer, len(c.Tools.MCPServers))
+	for i, s := range c.Tools.MCPServers {
 		s.AuthValue = ""
-		cc.CustomMCPServers[i] = s
+		cc.Tools.MCPServers[i] = s
 	}
 	return cc
+}
+
+// leviaLegacyTools are the places of the tools before the Tools section (v0.4): a config stored or sent in that
+// format is moved into Tools when it is read, and written back in the new format at the next save.
+type leviaLegacyTools struct {
+	GMalwareExpertURL   *string         `json:"gmalware_expert_url"`
+	GMalwareUsername    *string         `json:"gmalware_username"`
+	GMalwarePassword    *string         `json:"gmalware_password"`
+	GMalwareNoCertCheck *bool           `json:"gmalware_no_cert_check"`
+	GES                 json.RawMessage `json:"ges"`
+	OpenSearch          json.RawMessage `json:"open_search"`
+	CustomMCPServers    json.RawMessage `json:"custom_mcp_servers"`
+}
+
+// UnmarshalJSON decodes into the current value (fields absent from data are kept, as for any update) and moves
+// the tools found at their v0.4 places into Tools.
+func (c *LeviaConfig) UnmarshalJSON(data []byte) error {
+	type plain LeviaConfig
+	if err := json.Unmarshal(data, (*plain)(c)); err != nil {
+		return err
+	}
+	var legacy leviaLegacyTools
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		return err
+	}
+	if legacy.GMalwareExpertURL != nil {
+		c.Tools.GMalware.ExpertURL = *legacy.GMalwareExpertURL
+	}
+	if legacy.GMalwareUsername != nil {
+		c.Tools.GMalware.Username = *legacy.GMalwareUsername
+	}
+	if legacy.GMalwarePassword != nil {
+		c.Tools.GMalware.Password = *legacy.GMalwarePassword
+	}
+	if legacy.GMalwareNoCertCheck != nil {
+		c.Tools.GMalware.NoCertCheck = *legacy.GMalwareNoCertCheck
+	}
+	if len(legacy.GES) > 0 {
+		if err := json.Unmarshal(legacy.GES, &c.Tools.GES); err != nil {
+			return err
+		}
+	}
+	if len(legacy.OpenSearch) > 0 {
+		if err := json.Unmarshal(legacy.OpenSearch, &c.Tools.OpenSearch); err != nil {
+			return err
+		}
+	}
+	if len(legacy.CustomMCPServers) > 0 {
+		c.Tools.MCPServers = nil
+		if err := json.Unmarshal(legacy.CustomMCPServers, &c.Tools.MCPServers); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// leviaSendsMCPServers reports whether an update carries the list of MCP servers (tools.mcp_servers, or
+// custom_mcp_servers in the v0.4 format).
+func leviaSendsMCPServers(raw json.RawMessage) bool {
+	var keys struct {
+		Tools struct {
+			MCPServers json.RawMessage `json:"mcp_servers"`
+		} `json:"tools"`
+		CustomMCPServers json.RawMessage `json:"custom_mcp_servers"`
+	}
+	if json.Unmarshal(raw, &keys) != nil {
+		return false
+	}
+	return len(keys.Tools.MCPServers) > 0 || len(keys.CustomMCPServers) > 0
 }

@@ -36,8 +36,26 @@ func TestLeviaConnectorType(t *testing.T) {
 	for _, f := range levia.Configs {
 		fields[f.Key] = f
 	}
-	if f := fields["gmalware_password"]; !f.Password || !f.Required {
-		t.Errorf("gmalware_password = %+v, want password and required", f)
+	for _, legacy := range []string{"gmalware_expert_url", "gmalware_password", "ges", "open_search", "custom_mcp_servers"} {
+		if _, ok := fields[legacy]; ok {
+			t.Errorf("%s is shown at the root, want it in tools only", legacy)
+		}
+	}
+	tools := map[string]ConfigField{}
+	for _, f := range fields["tools"].Properties {
+		tools[f.Key] = f
+	}
+	for _, key := range []string{"gmalware", "ges", "open_search", "scriptlab", "mcp_servers"} {
+		if _, ok := tools[key]; !ok {
+			t.Errorf("tools.%s missing from the schema", key)
+		}
+	}
+	gmalware := map[string]ConfigField{}
+	for _, f := range tools["gmalware"].Properties {
+		gmalware[f.Key] = f
+	}
+	if f := gmalware["password"]; !f.Password || !f.Required {
+		t.Errorf("tools.gmalware.password = %+v, want password and required", f)
 	}
 	if f := fields["trigger"]; len(f.Enum) != 3 {
 		t.Errorf("trigger enum = %v, want manual autonomous both", f.Enum)
@@ -58,7 +76,7 @@ func TestLeviaConnectorType(t *testing.T) {
 }
 
 func TestLeviaConfig(t *testing.T) {
-	valid := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc-levia","gmalware_password":"secret","llm_gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt_url":"https://kitt.glimps.lan","kitt_api_key":"kitt-key"}`
+	valid := `{"tools":{"gmalware":{"expert_url":"https://gmalware.example","username":"svc-levia","password":"secret"}},"llm_gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt_url":"https://kitt.glimps.lan","kitt_api_key":"kitt-key"}`
 	t.Run("defaults are valid once the account is set", func(t *testing.T) {
 		config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(valid))
 		if err != nil {
@@ -68,15 +86,15 @@ func TestLeviaConfig(t *testing.T) {
 		if !ok {
 			t.Fatal("Strip() must return a LeviaConfig")
 		}
-		if stripped.GMalwarePassword != "" || stripped.LLMGatewayKey != "" || stripped.AnthropicAPIKey != "" || stripped.ClaudeOAuthToken != "" || stripped.KittAPIKey != "" {
+		if stripped.Tools.GMalware.Password != "" || stripped.LLMGatewayKey != "" || stripped.AnthropicAPIKey != "" || stripped.ClaudeOAuthToken != "" || stripped.KittAPIKey != "" {
 			t.Errorf("Strip() kept a secret: %+v", stripped)
 		}
-		if p, _ := config.(*LeviaConfig); p.GMalwarePassword != "secret" {
+		if p, _ := config.(*LeviaConfig); p.Tools.GMalware.Password != "secret" {
 			t.Error("Strip() must not modify the original config")
 		}
 	})
 	t.Run("missing account", func(t *testing.T) {
-		if _, err := BindAndValidateConfig(LeviaKey, json.RawMessage(`{"gmalware_expert_url":"https://gmalware.example"}`)); err == nil {
+		if _, err := BindAndValidateConfig(LeviaKey, json.RawMessage(`{"tools":{"gmalware":{"expert_url":"https://gmalware.example"}}}`)); err == nil {
 			t.Error("BindAndValidateConfig() want error")
 		}
 	})
@@ -203,38 +221,38 @@ func TestQualificationEventValidation(t *testing.T) {
 }
 
 func TestLeviaConfig_CustomMCPSecrets(t *testing.T) {
-	raw := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc","gmalware_password":"secret",
-		"custom_mcp_servers":[{"name":"cmdb","url":"https://cmdb.example/mcp","auth_value":"Bearer t1","autonomous_tools":["host_owner"]},
-		{"name":"edr","url":"https://edr.example/mcp","auth_value":"Bearer t2"}]}`
+	raw := `{"tools":{"gmalware":{"expert_url":"https://gmalware.example","username":"svc","password":"secret"},
+		"mcp_servers":[{"name":"cmdb","url":"https://cmdb.example/mcp","auth_value":"Bearer t1","autonomous_tools":["host_owner"]},
+		{"name":"edr","url":"https://edr.example/mcp","auth_value":"Bearer t2"}]}}`
 	config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw))
 	if err != nil {
 		t.Fatalf("BindAndValidateConfig() error = %v", err)
 	}
 	stripped, _ := config.(ConfigStripper).Strip().(LeviaConfig)
-	for _, s := range stripped.CustomMCPServers {
+	for _, s := range stripped.Tools.MCPServers {
 		if s.AuthValue != "" {
 			t.Errorf("Strip() kept the credential of %s", s.Name)
 		}
 	}
-	if config.(*LeviaConfig).CustomMCPServers[0].AuthValue != "Bearer t1" {
+	if config.(*LeviaConfig).Tools.MCPServers[0].AuthValue != "Bearer t1" {
 		t.Fatal("Strip() must not modify the original config")
 	}
 
 	// the console sends the list back without credentials, edr removed, a server added, a tool added to cmdb
-	patch := `{"custom_mcp_servers":[{"name":"cmdb","url":"https://cmdb.example/mcp","autonomous_tools":["host_owner","host_users"]},
-		{"name":"siem","url":"https://siem.example/mcp","auth_value":"Bearer t3"}]}`
+	patch := `{"tools":{"mcp_servers":[{"name":"cmdb","url":"https://cmdb.example/mcp","autonomous_tools":["host_owner","host_users"]},
+		{"name":"siem","url":"https://siem.example/mcp","auth_value":"Bearer t3"}]}}`
 	patched, err := PatchConfig(LeviaKey, config, json.RawMessage(patch))
 	if err != nil {
 		t.Fatalf("PatchConfig() error = %v", err)
 	}
-	servers := patched.(*LeviaConfig).CustomMCPServers
+	servers := patched.(*LeviaConfig).Tools.MCPServers
 	if len(servers) != 2 || servers[0].AuthValue != "Bearer t1" || len(servers[0].AutonomousTools) != 2 || servers[1].AuthValue != "Bearer t3" {
 		t.Errorf("patched servers = %+v", servers)
 	}
 
 	// an update that does not send the list keeps it
 	kept, err := PatchConfig(LeviaKey, patched, json.RawMessage(`{"debug":true}`))
-	if err != nil || len(kept.(*LeviaConfig).CustomMCPServers) != 2 {
+	if err != nil || len(kept.(*LeviaConfig).Tools.MCPServers) != 2 || kept.(*LeviaConfig).Tools.GMalware.Password != "secret" {
 		t.Errorf("list lost by an unrelated update: %+v, %v", kept, err)
 	}
 }
@@ -278,19 +296,64 @@ func TestEmailQualificationWithoutSHA256(t *testing.T) {
 	if err = validator.Validate(ev); err == nil {
 		t.Error("an event with neither sha256 nor element id must be refused")
 	}
-	c := LeviaConfig{GES: LeviaGESConfig{URL: "https://ges", Password: "secret"}}
-	if c.Strip().(LeviaConfig).GES.Password != "" {
+	c := LeviaConfig{Tools: LeviaToolsConfig{GES: LeviaGESConfig{URL: "https://ges", Password: "secret"}}}
+	if c.Strip().(LeviaConfig).Tools.GES.Password != "" {
 		t.Error("Strip() kept the GES password")
 	}
 }
 
 func TestLeviaConfig_CustomMCPTransport(t *testing.T) {
-	account := `"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc","gmalware_password":"secret"`
+	account := `"gmalware":{"expert_url":"https://gmalware.example","username":"svc","password":"secret"}`
 	for transport, ok := range map[string]bool{``: true, `"transport":"http",`: true, `"transport":"sse",`: true, `"transport":"stdio",`: false} {
-		raw := `{` + account + `,"custom_mcp_servers":[{"name":"misp",` + transport + `"url":"http://misp.example/sse"}]}`
+		raw := `{"tools":{` + account + `,"mcp_servers":[{"name":"misp",` + transport + `"url":"http://misp.example/sse"}]}}`
 		_, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw))
 		if (err == nil) != ok {
 			t.Errorf("transport %q: error = %v, want valid %v", transport, err, ok)
 		}
+	}
+}
+
+// A config stored or sent in the v0.4 format (tools at the root) is read into Tools, and written back in the
+// new format.
+func TestLeviaConfig_LegacyToolsMigrated(t *testing.T) {
+	legacy := `{"gmalware_expert_url":"https://gmalware.example","gmalware_username":"svc","gmalware_password":"secret",
+		"gmalware_no_cert_check":true,"ges":{"url":"https://ges.example","username":"levia","password":"g"},
+		"open_search":{"enabled":true,"hash":"autonomous","max_queries":5},
+		"custom_mcp_servers":[{"name":"genius","url":"http://genius:8000/mcp","auth_value":"k","autonomous_tools":["search_samples"]}]}`
+	config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(legacy))
+	if err != nil {
+		t.Fatalf("BindAndValidateConfig(v0.4 config) error = %v", err)
+	}
+	tools := config.(*LeviaConfig).Tools
+	if tools.GMalware != (LeviaGMalwareTool{ExpertURL: "https://gmalware.example", Username: "svc", Password: "secret", NoCertCheck: true}) {
+		t.Errorf("tools.gmalware = %+v", tools.GMalware)
+	}
+	if tools.GES.Password != "g" || !tools.OpenSearch.Enabled || tools.OpenSearch.MaxQueries != 5 {
+		t.Errorf("tools.ges = %+v, tools.open_search = %+v", tools.GES, tools.OpenSearch)
+	}
+	if len(tools.MCPServers) != 1 || tools.MCPServers[0].AuthValue != "k" {
+		t.Errorf("tools.mcp_servers = %+v", tools.MCPServers)
+	}
+	out, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]json.RawMessage
+	if err = json.Unmarshal(out, &keys); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"gmalware_expert_url", "ges", "open_search", "custom_mcp_servers"} {
+		if _, ok := keys[k]; ok {
+			t.Errorf("%s written back at the root", k)
+		}
+	}
+
+	// an update in the v0.4 format still replaces the list and keeps the credentials not sent
+	patched, err := PatchConfig(LeviaKey, config, json.RawMessage(`{"custom_mcp_servers":[{"name":"genius","url":"http://genius:8000/mcp"}]}`))
+	if err != nil {
+		t.Fatalf("PatchConfig(v0.4 update) error = %v", err)
+	}
+	if servers := patched.(*LeviaConfig).Tools.MCPServers; len(servers) != 1 || servers[0].AuthValue != "k" || len(servers[0].AutonomousTools) != 0 {
+		t.Errorf("patched servers = %+v", servers)
 	}
 }
