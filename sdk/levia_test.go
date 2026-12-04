@@ -131,6 +131,10 @@ func (a agentMock) Chat(ctx context.Context, content ChatActionContent) error {
 	return nil
 }
 
+func (a agentMock) CheckTools(ctx context.Context, content CheckToolsActionContent) error {
+	return nil
+}
+
 type connectorMock struct{}
 
 func (connectorMock) Start(ctx context.Context) error                             { return nil }
@@ -173,6 +177,8 @@ func TestHandleAgentTask(t *testing.T) {
 		{name: "deepen", connector: agent, task: Task{Action: ActionDeepen, Content: json.RawMessage(`{"qualification_id":"q1","action_id":"manual-reverse-1","type":"reverse","author":"bob"}`)}},
 		{name: "chat", connector: agent, task: Task{Action: ActionChat, Content: json.RawMessage(`{"conversation_id":"c1","message_id":"m2","text":"synthèse ?","history":[{"role":"user","text":"bonjour"}]}`)}},
 		{name: "chat without text", connector: agent, task: Task{Action: ActionChat, Content: json.RawMessage(`{"conversation_id":"c1","message_id":"m2"}`)}, wantErr: true},
+		{name: "check tools", connector: agent, task: Task{Action: ActionCheckTools, Content: json.RawMessage(`{"check_id":"k1","requested_by":"alice"}`)}},
+		{name: "check tools without id", connector: agent, task: Task{Action: ActionCheckTools, Content: json.RawMessage(`{}`)}, wantErr: true},
 		{name: "deepen non deepening type", connector: agent, task: Task{Action: ActionDeepen, Content: json.RawMessage(`{"qualification_id":"q1","action_id":"a","type":"restore"}`)}, wantErr: true},
 	}
 	for _, tt := range tests {
@@ -355,5 +361,30 @@ func TestLeviaConfig_LegacyToolsMigrated(t *testing.T) {
 	}
 	if servers := patched.(*LeviaConfig).Tools.MCPServers; len(servers) != 1 || servers[0].AuthValue != "k" || len(servers[0].AutonomousTools) != 0 {
 		t.Errorf("patched servers = %+v", servers)
+	}
+}
+
+func TestToolsCheckEventValidation(t *testing.T) {
+	v, err := DefaultValidator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := events.ToolsCheckEvent{CheckID: "k1", Trigger: "manual", Status: "done", Tools: []events.ToolCheck{
+		{Name: "gmalware", Kind: "builtin", Status: "ok", LatencyMS: 120},
+		{Name: "misp", Kind: "mcp_server", Status: "error", Error: "unreachable"},
+		{Name: "ges", Kind: "builtin", Status: "not_configured"},
+	}}
+	if err = v.Validate(ok); err != nil {
+		t.Errorf("Validate(tools check) error = %v", err)
+	}
+	bad := ok
+	bad.Tools = []events.ToolCheck{{Name: "gmalware", Kind: "builtin", Status: "maybe"}}
+	if err = v.Validate(bad); err == nil {
+		t.Error("Validate(tool status maybe) want error")
+	}
+	bad = ok
+	bad.Trigger = "cron"
+	if err = v.Validate(bad); err == nil {
+		t.Error("Validate(trigger cron) want error")
 	}
 }

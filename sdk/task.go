@@ -35,10 +35,12 @@ const (
 	ActionDeepen ActionType = "deepen"
 	// a chat message of the console to answer (event chat)
 	ActionChat ActionType = "chat"
+	// check that every tool of the agent is reachable and accepts its credentials (event tools_check)
+	ActionCheckTools ActionType = "check-tools"
 )
 
 func (ActionType) Values() []ActionType {
-	return []ActionType{ActionUpdateConfig, ActionStop, ActionStart, ActionRestore, ActionQualify, ActionResolveAction, ActionDeepen, ActionChat}
+	return []ActionType{ActionUpdateConfig, ActionStop, ActionStart, ActionRestore, ActionQualify, ActionResolveAction, ActionDeepen, ActionChat, ActionCheckTools}
 }
 
 // TaskActionTag is the validator tag validating an ActionType.
@@ -102,6 +104,13 @@ type ChatActionContent struct {
 	Text           string     `json:"text" validate:"required,max=4000"`
 	Author         string     `json:"author"`
 	History        []ChatTurn `json:"history,omitempty"`
+}
+
+// CheckToolsActionContent asks an agent to check its tools (button of the console); the agent reports with
+// events.ToolsCheckEvent under the same CheckID. The check runs with the stored configuration.
+type CheckToolsActionContent struct {
+	CheckID     string `json:"check_id" validate:"required"`
+	RequestedBy string `json:"requested_by,omitempty" desc:"user who clicked"`
 }
 
 type ChatTurn struct {
