@@ -30,3 +30,8 @@ go.work.sum
 # Editor/IDE
 # .idea/
 .vscode/
+
+# env files (secrets): never committed; examples stay
+.env
+*.env
+!example.env

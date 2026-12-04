@@ -3,6 +3,7 @@ package events
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -50,4 +51,39 @@ func TestHandler_NotifyQualification(t *testing.T) {
 			t.Error("NotifyQualification() want error")
 		}
 	})
+}
+
+func TestVerdicts(t *testing.T) {
+	initial := []struct {
+		v    InitialVerdict
+		want Verdict
+	}{
+		{InitialVerdict{Malicious: true, Score: 50}, VerdictMalicious},
+		{InitialVerdict{Score: SuspiciousScore}, VerdictSuspicious},
+		{InitialVerdict{Score: 99}, VerdictBenign},
+	}
+	for _, tc := range initial {
+		if got := tc.v.Verdict(); got != tc.want {
+			t.Errorf("%+v.Verdict() = %q, want %q", tc.v, got, tc.want)
+		}
+	}
+	byCategory := map[QualificationCategory]Verdict{
+		CategoryTPConfirmed:   VerdictMalicious,
+		CategoryFNDetected:    VerdictMalicious,
+		CategoryClientRule:    VerdictMalicious,
+		CategoryFPDetected:    VerdictBenign,
+		CategoryTNIgnored:     VerdictBenign,
+		CategoryIndeterminate: VerdictUndetermined,
+		CategoryFailed:        "",
+	}
+	for c, want := range byCategory {
+		if got := VerdictOf(c); got != want {
+			t.Errorf("VerdictOf(%q) = %q, want %q", c, got, want)
+		}
+	}
+	for _, c := range QualificationCategory("").Values() {
+		if v := VerdictOf(c); v != "" && !slices.Contains(Verdict("").Validation().Allowed, string(v)) {
+			t.Errorf("VerdictOf(%q) = %q is not a valid verdict", c, v)
+		}
+	}
 }

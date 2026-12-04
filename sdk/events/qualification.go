@@ -40,6 +40,7 @@ type QualificationEvent struct {
 	Category   QualificationCategory   `json:"category,omitempty" validate:"omitempty,qualification_category"`
 	Confidence QualificationConfidence `json:"confidence,omitempty" validate:"omitempty,qualification_confidence"`
 	Code       string                  `json:"code,omitempty" desc:"code of the Levia grid: VP-C, VP-P, FP-P, FN-P, DNL, RAS, RC"`
+	Verdict    Verdict                 `json:"verdict,omitempty" validate:"omitempty,qualification_verdict" desc:"consolidated verdict of the element (malicious, suspicious, benign, undetermined); derived from the category when empty"`
 	DecidedBy  DecidedBy               `json:"decided_by,omitempty" desc:"rule (no agent, no token) or agent"`
 	Summary    string                  `json:"summary,omitempty" desc:"one-paragraph conclusion"`
 	Sheet      json.RawMessage         `json:"sheet,omitempty" desc:"full qualification sheet (JSON, schema owned by the agent)"`
@@ -162,6 +163,59 @@ const QualificationCategoryTag = "qualification_category"
 
 func (QualificationCategory) Validation() validation.EnumValidation {
 	return validation.NewEnumValidation(QualificationCategory("").Values())
+}
+
+// Verdict is what the element is (a file today; an email, a log line or any other threat later), as opposed to the
+// category, which tells whether the detection was right. It changes along the qualification: initial verdict of the
+// detection, conclusion of the agent, deepening, analyst.
+type Verdict string
+
+const (
+	VerdictMalicious    Verdict = "malicious"
+	VerdictSuspicious   Verdict = "suspicious"
+	VerdictBenign       Verdict = "benign"
+	VerdictUndetermined Verdict = "undetermined"
+)
+
+func (Verdict) Values() []Verdict {
+	return []Verdict{VerdictMalicious, VerdictSuspicious, VerdictBenign, VerdictUndetermined}
+}
+
+// VerdictTag is the validator tag validating a Verdict.
+const VerdictTag = "qualification_verdict"
+
+func (Verdict) Validation() validation.EnumValidation {
+	return validation.NewEnumValidation(Verdict("").Values())
+}
+
+// SuspiciousScore is the detection score from which an element not flagged malicious is suspicious.
+const SuspiciousScore = 100
+
+// Verdict of the detection before qualification.
+func (v InitialVerdict) Verdict() Verdict {
+	switch {
+	case v.Malicious:
+		return VerdictMalicious
+	case v.Score >= SuspiciousScore:
+		return VerdictSuspicious
+	default:
+		return VerdictBenign
+	}
+}
+
+// VerdictOf is the verdict a category implies; empty for a failed or unknown category. A client rule means the
+// client considers the element malicious.
+func VerdictOf(c QualificationCategory) Verdict {
+	switch c {
+	case CategoryTPConfirmed, CategoryTPIgnored, CategoryFNDetected, CategoryClientRule:
+		return VerdictMalicious
+	case CategoryFPDetected, CategoryTNConfirmed, CategoryTNIgnored:
+		return VerdictBenign
+	case CategoryIndeterminate:
+		return VerdictUndetermined
+	default:
+		return ""
+	}
 }
 
 type QualificationConfidence string

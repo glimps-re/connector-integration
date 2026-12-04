@@ -42,6 +42,7 @@ func CustomValidations() map[string]validation.EnumValidation {
 		events.QualificationTriggerTag:    events.QualificationTrigger("").Validation(),
 		events.QualificationCategoryTag:   events.QualificationCategory("").Validation(),
 		events.QualificationConfidenceTag: events.QualificationConfidence("").Validation(),
+		events.VerdictTag:                 events.Verdict("").Validation(),
 		events.QualificationStatusTag:     events.QualificationStatus("").Validation(),
 		events.ProposedActionStatusTag:    events.ProposedActionStatus("").Validation(),
 		events.ProposedActionTypeTag:      events.ProposedActionType("").Validation(),
