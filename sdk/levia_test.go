@@ -413,6 +413,32 @@ func TestToolsCheckEventValidation(t *testing.T) {
 	}
 }
 
+func TestSkillsEventValidation(t *testing.T) {
+	v, err := DefaultValidator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := events.SkillsEvent{Time: 1, Version: "abc", Skills: []events.Skill{
+		{Name: "reading", Description: "reads an analysis", Files: []events.SkillFile{
+			{Path: "SKILL.md", Content: "# Reading"},
+			{Path: "references/engines.md", Content: "engines"},
+		}},
+	}}
+	if err = v.Validate(ok); err != nil {
+		t.Errorf("Validate(skills) error = %v", err)
+	}
+	bad := ok
+	bad.Skills = []events.Skill{{Description: "no name"}}
+	if err = v.Validate(bad); err == nil {
+		t.Error("Validate(skill without name) want error")
+	}
+	bad = ok
+	bad.Skills = []events.Skill{{Name: "x", Files: []events.SkillFile{{Content: "no path"}}}}
+	if err = v.Validate(bad); err == nil {
+		t.Error("Validate(file without path) want error")
+	}
+}
+
 func TestLeviaLLMMigration(t *testing.T) {
 	account := `"tools":{"gmalware":{"expert_url":"https://g.example","username":"u","password":"p"}}`
 	tests := []struct {
