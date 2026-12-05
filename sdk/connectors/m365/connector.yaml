@@ -1,7 +1,7 @@
 name: M365 (with smtprelay)
 dev_only: true
 description: |
-  lorem ipsum
+  Analyses Microsoft 365 e-mails received through Exchange journaling with GLIMPS Malware Detect, then quarantines or deletes the ones identified as malware.
 mitigation_info_type: "email"
 setup_steps:
   - name: App Registration creation requirements
