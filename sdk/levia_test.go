@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/glimps-re/connector-integration/sdk/events"
 )
@@ -112,6 +113,23 @@ func TestLeviaConfig(t *testing.T) {
 	t.Run("missing account", func(t *testing.T) {
 		if _, err := BindAndValidateConfig(LeviaKey, json.RawMessage(`{"tools":{"gmalware":{"expert_url":"https://gmalware.example"}}}`)); err == nil {
 			t.Error("BindAndValidateConfig() want error")
+		}
+	})
+	t.Run("retry of failed qualifications", func(t *testing.T) {
+		config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(valid))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := config.(*LeviaConfig); c.RetryFailed.Enabled || time.Duration(c.RetryFailed.Delay) != time.Hour || c.RetryFailed.MaxRetries != 3 {
+			t.Errorf("RetryFailed defaults = %+v, want disabled, 1h, 3", c.RetryFailed)
+		}
+		if _, err = PatchConfig(LeviaKey, config, json.RawMessage(`{"retry_failed":{"enabled":true,"delay":"30m","max_retries":5}}`)); err != nil {
+			t.Errorf("PatchConfig(retry_failed) error = %v", err)
+		}
+		for _, bad := range []string{`{"retry_failed":{"delay":"1m"}}`, `{"retry_failed":{"delay":"200h"}}`, `{"retry_failed":{"max_retries":11}}`} {
+			if _, err = PatchConfig(LeviaKey, config, json.RawMessage(bad)); err == nil {
+				t.Errorf("PatchConfig(%s) want error", bad)
+			}
 		}
 	})
 	t.Run("invalid trigger", func(t *testing.T) {

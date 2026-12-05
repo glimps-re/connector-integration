@@ -723,6 +723,10 @@ func InitDefault(connectorType string) (config any, err error) {
 					DeniedDomains:  []string{},
 				},
 			},
+			RetryFailed: LeviaRetryFailedConfig{
+				Delay:      Duration(time.Hour),
+				MaxRetries: 3,
+			},
 			FalseNegatives: LeviaFNSearchConfig{
 				ScoreMin:      0,
 				ScoreMax:      499,

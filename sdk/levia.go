@@ -24,12 +24,13 @@ type LeviaConfig struct {
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
 
-	Actions        LeviaActionsConfig   `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
-	Deepening      LeviaDeepeningConfig `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
-	Rules          LeviaRulesConfig     `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
-	FalseNegatives LeviaFNSearchConfig  `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
-	Models         LeviaModelsConfig    `json:"models" yaml:"models" mapstructure:"models" desc:"Model of each step. Providers anthropic and claude_subscription: claude-haiku, claude-sonnet, claude-opus. Provider gateway: the names of the gateway (e.g. anthropic/claude-sonnet-5.5 on OpenRouter). kitt: kitt-haiku, kitt-sonnet, kitt-opus or kitt/<model>"`
-	Budgets        LeviaBudgetsConfig   `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
+	Actions        LeviaActionsConfig     `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
+	Deepening      LeviaDeepeningConfig   `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
+	Rules          LeviaRulesConfig       `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
+	RetryFailed    LeviaRetryFailedConfig `json:"retry_failed" yaml:"retry_failed" mapstructure:"retry_failed" desc:"Automatic requalification of the qualifications in error, after a delay"`
+	FalseNegatives LeviaFNSearchConfig    `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
+	Models         LeviaModelsConfig      `json:"models" yaml:"models" mapstructure:"models" desc:"Model of each step. Providers anthropic and claude_subscription: claude-haiku, claude-sonnet, claude-opus. Provider gateway: the names of the gateway (e.g. anthropic/claude-sonnet-5.5 on OpenRouter). kitt: kitt-haiku, kitt-sonnet, kitt-opus or kitt/<model>"`
+	Budgets        LeviaBudgetsConfig     `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
 	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" reconfigurable:"false" desc:"Number of qualifications processed in parallel (restart required)"`
 	Debug   bool `json:"debug" yaml:"debug" mapstructure:"debug" desc:"Enable debug log"`
@@ -166,6 +167,15 @@ type LeviaFNSearchConfig struct {
 	Frequency     Duration `json:"frequency" yaml:"frequency" mapstructure:"frequency" validate:"min=60000000000,max=86400000000000" desc:"Interval between two searches, from 1m to 24h (e.g. '1h'); applied from the next search"`
 	Submitters    []string `json:"submitters" yaml:"submitters" mapstructure:"submitters" desc:"GLIMPS Malware submitters to watch (one submission token per managed connector); empty: every analysis the Levia account can see"`
 	MaxCandidates int      `json:"max_candidates" yaml:"max_candidates" mapstructure:"max_candidates" validate:"min=1,max=200" desc:"Maximum number of candidates queued by one search"`
+}
+
+// LeviaRetryFailedConfig requalifies the qualifications in error (LLM or GLIMPS Malware unreachable, budget,
+// credentials fixed since) once the delay has passed since their failure, a bounded number of times.
+type LeviaRetryFailedConfig struct {
+	Enabled bool `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Requalify automatically the qualifications in error"`
+	// Delay bounds: 5m (300000000000 ns) to 7 days (604800000000000 ns); 0: default 1h
+	Delay      Duration `json:"delay" yaml:"delay" mapstructure:"delay" validate:"omitempty,min=300000000000,max=604800000000000" desc:"Time between the failure and the requalification attempt, from 5m to 168h (e.g. '1h'; empty: 1h)"`
+	MaxRetries int      `json:"max_retries" yaml:"max_retries" mapstructure:"max_retries" validate:"min=0,max=10" desc:"Maximum number of automatic requalifications of one qualification (0: default 3); beyond, it stays in error for an analyst"`
 }
 
 type LeviaModelsConfig struct {
