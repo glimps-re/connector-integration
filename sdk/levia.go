@@ -71,10 +71,9 @@ type LeviaToolsConfig struct {
 	GMalware LeviaGMalwareTool `json:"gmalware" yaml:"gmalware" mapstructure:"gmalware" desc:"GLIMPS Malware, read through the GMalware MCP server embedded in Levia (read-only: nothing is submitted nor downloaded)"`
 	GES      LeviaGESConfig    `json:"ges" yaml:"ges" mapstructure:"ges" desc:"Read access to GES (GLIMPS Email Security), to qualify the email mitigations of a GES connector"`
 	// Go field names are the titles shown by the console: ExternalSearch and ArtifactLab, keys unchanged.
-	ExternalSearch LeviaOpenSearchConfig   `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"External search on the web of hashes, IOCs and strings (mcp-opensearch service), with rights per kind of query"`
-	ArtifactLab    LeviaScriptLabTool      `json:"scriptlab" yaml:"scriptlab" mapstructure:"scriptlab" desc:"Confined lab working on the artifacts (mcp-scriptlab service in front of cti-chain: script-lab, Ghidra, RePythonNET): targeted reverse once an analyst approved it, script analysis by multiscripts"`
-	Multiscripts   LeviaMultiscriptsConfig `json:"multiscripts" yaml:"multiscripts" mapstructure:"multiscripts" desc:"multiscripts, the script analysis agent of GLIMPS: Levia has scripts analysed on its own, sent from the artifact lab (never through Levia)"`
-	MCPServers     []LeviaMCPServer        `json:"mcp_servers" yaml:"mcp_servers" mapstructure:"mcp_servers" validate:"dive" desc:"MCP servers of the client (CMDB, EDR, SIEM, internal IOC base, sample warehouse) Levia may query; a tool not listed is refused"`
+	ExternalSearch LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"External search on the web of hashes, IOCs and strings (mcp-opensearch service), with rights per kind of query"`
+	ArtifactLab    LeviaScriptLabTool    `json:"scriptlab" yaml:"scriptlab" mapstructure:"scriptlab" desc:"Confined lab working on the artifacts (mcp-scriptlab service in front of cti-chain: script-lab, Ghidra, RePythonNET): targeted reverse once an analyst approved it, script analysis by multiscripts"`
+	MCPServers     []LeviaMCPServer      `json:"mcp_servers" yaml:"mcp_servers" mapstructure:"mcp_servers" validate:"dive" desc:"MCP servers of the client (CMDB, EDR, SIEM, internal IOC base, sample warehouse) Levia may query; a tool not listed is refused"`
 }
 
 // LeviaGMalwareTool is the GLIMPS Malware account of Levia. The expert API refuses submission tokens: a
@@ -90,14 +89,15 @@ type LeviaGMalwareTool struct {
 // The scripts are read in the analysis chain and sent by mcp-scriptlab, which gets the URL and token from Levia.
 type LeviaMultiscriptsConfig struct {
 	Enabled     bool   `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Let Levia have scripts analysed by multiscripts, without validation (first pass included)"`
-	URL         string `json:"url" yaml:"url" mapstructure:"url" validate:"omitempty,url" desc:"Chat completions endpoint of multiscripts (e.g. https://host:443/v1/chat/completions)"`
+	URL         string `json:"url" yaml:"url" mapstructure:"url" validate:"omitempty,url" desc:"URL of multiscripts: the host (https://host:443), its API (…/v1) or the chat completions endpoint (…/v1/chat/completions)"`
 	Token       string `json:"token,omitempty" yaml:"token" mapstructure:"token" password:"true" desc:"Bearer token of multiscripts"`
 	NoCertCheck bool   `json:"no_cert_check" yaml:"no_cert_check" mapstructure:"no_cert_check" desc:"Disable certificate check for multiscripts"`
 }
 
 // LeviaScriptLabTool locates mcp-scriptlab, the only component that reaches cti-chain (through docker-proxy).
 type LeviaScriptLabTool struct {
-	URL string `json:"url" yaml:"url" mapstructure:"url" validate:"omitempty,url" desc:"mcp-scriptlab endpoint (e.g. http://scriptlab:8000/mcp); empty: LEVIA_SCRIPTLAB_URL of the agent, else an approved reverse is recorded as waiting"`
+	URL          string                  `json:"url" yaml:"url" mapstructure:"url" validate:"omitempty,url" desc:"mcp-scriptlab endpoint (e.g. http://scriptlab:8000/mcp); empty: LEVIA_SCRIPTLAB_URL of the agent, else an approved reverse is recorded as waiting"`
+	Multiscripts LeviaMultiscriptsConfig `json:"multiscripts" yaml:"multiscripts" mapstructure:"multiscripts" desc:"multiscripts, the script analysis agent of GLIMPS: Levia has scripts analysed on its own; the artifact lab reads them in the chain and sends them (never through Levia)"`
 }
 
 type LeviaActionsConfig struct {
@@ -209,7 +209,7 @@ func (c *LeviaConfig) Strip() any {
 	cc.LLM.ClaudeOAuthToken = ""
 	cc.LLM.Kitt.APIKey = ""
 	cc.Tools.GES.Password = ""
-	cc.Tools.Multiscripts.Token = ""
+	cc.Tools.ArtifactLab.Multiscripts.Token = ""
 	cc.Tools.MCPServers = make([]LeviaMCPServer, len(c.Tools.MCPServers))
 	for i, s := range c.Tools.MCPServers {
 		s.AuthValue = ""
@@ -331,6 +331,18 @@ func (c *LeviaConfig) UnmarshalJSON(data []byte) error {
 		if err := json.Unmarshal(legacy.OpenSearch, &c.Tools.ExternalSearch); err != nil {
 			return err
 		}
+	}
+	// multiscripts was a tool of its own before it moved into the artifact lab (tools.scriptlab.multiscripts)
+	var early struct {
+		Tools struct {
+			Multiscripts *LeviaMultiscriptsConfig `json:"multiscripts"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(data, &early); err != nil {
+		return err
+	}
+	if ms := early.Tools.Multiscripts; ms != nil && c.Tools.ArtifactLab.Multiscripts == (LeviaMultiscriptsConfig{}) {
+		c.Tools.ArtifactLab.Multiscripts = *ms
 	}
 	if len(legacy.CustomMCPServers) > 0 {
 		c.Tools.MCPServers = nil

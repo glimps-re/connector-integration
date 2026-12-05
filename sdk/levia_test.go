@@ -86,7 +86,7 @@ func TestLeviaConnectorType(t *testing.T) {
 }
 
 func TestLeviaConfig(t *testing.T) {
-	valid := `{"tools":{"gmalware":{"expert_url":"https://gmalware.example","username":"svc-levia","password":"secret"},"multiscripts":{"enabled":true,"url":"https://ms.example/v1/chat/completions","token":"ms-token"}},"llm":{"provider":"gateway","gateway_url":"https://openrouter.ai/api","gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt":{"url":"https://kitt.glimps.lan","api_key":"kitt-key"}}}`
+	valid := `{"tools":{"gmalware":{"expert_url":"https://gmalware.example","username":"svc-levia","password":"secret"},"scriptlab":{"multiscripts":{"enabled":true,"url":"https://ms.example/v1/chat/completions","token":"ms-token"}}},"llm":{"provider":"gateway","gateway_url":"https://openrouter.ai/api","gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt":{"url":"https://kitt.glimps.lan","api_key":"kitt-key"}}}`
 	t.Run("defaults are valid once the account is set", func(t *testing.T) {
 		config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(valid))
 		if err != nil {
@@ -96,10 +96,10 @@ func TestLeviaConfig(t *testing.T) {
 		if !ok {
 			t.Fatal("Strip() must return a LeviaConfig")
 		}
-		if stripped.Tools.GMalware.Password != "" || stripped.LLM.GatewayKey != "" || stripped.LLM.AnthropicAPIKey != "" || stripped.LLM.ClaudeOAuthToken != "" || stripped.LLM.Kitt.APIKey != "" || stripped.Tools.Multiscripts.Token != "" {
+		if stripped.Tools.GMalware.Password != "" || stripped.LLM.GatewayKey != "" || stripped.LLM.AnthropicAPIKey != "" || stripped.LLM.ClaudeOAuthToken != "" || stripped.LLM.Kitt.APIKey != "" || stripped.Tools.ArtifactLab.Multiscripts.Token != "" {
 			t.Errorf("Strip() kept a secret: %+v", stripped)
 		}
-		if p, _ := config.(*LeviaConfig); p.Tools.GMalware.Password != "secret" || p.Tools.Multiscripts.Token != "ms-token" {
+		if p, _ := config.(*LeviaConfig); p.Tools.GMalware.Password != "secret" || p.Tools.ArtifactLab.Multiscripts.Token != "ms-token" {
 			t.Error("Strip() must not modify the original config")
 		}
 	})
@@ -471,5 +471,15 @@ func TestLeviaLLMMigration(t *testing.T) {
 				t.Errorf("LLM = %+v, want provider %s", l, tt.provider)
 			}
 		})
+	}
+}
+
+func TestLeviaConfig_MultiscriptsMovedIntoArtifactLab(t *testing.T) {
+	var c LeviaConfig
+	if err := json.Unmarshal([]byte(`{"tools":{"multiscripts":{"enabled":true,"url":"https://ms.example/v1/chat/completions","token":"t"}}}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	if ms := c.Tools.ArtifactLab.Multiscripts; !ms.Enabled || ms.Token != "t" {
+		t.Errorf("tools.multiscripts not moved into tools.scriptlab.multiscripts: %+v", ms)
 	}
 }
