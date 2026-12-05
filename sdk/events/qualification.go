@@ -46,6 +46,7 @@ type QualificationEvent struct {
 	Sheet      json.RawMessage         `json:"sheet,omitempty" desc:"full qualification sheet (JSON, schema owned by the agent)"`
 	Markdown   string                  `json:"markdown,omitempty" desc:"sheet rendered for reading"`
 	ReusedFrom string                  `json:"reused_from,omitempty" desc:"qualification whose conclusion was reused (same carrier sha256)"`
+	GroupKey   string                  `json:"group_key,omitempty" validate:"omitempty,max=128" desc:"elements of the same threat share it, to show and decide them together: sha256 of the carrier file, else of the element, else the element id"`
 
 	ProposedActions []ProposedAction `json:"proposed_actions,omitempty" validate:"dive"`
 	Executions      []Execution      `json:"executions,omitempty"`
