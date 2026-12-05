@@ -86,7 +86,7 @@ func TestLeviaConnectorType(t *testing.T) {
 }
 
 func TestLeviaConfig(t *testing.T) {
-	valid := `{"tools":{"gmalware":{"expert_url":"https://gmalware.example","username":"svc-levia","password":"secret"}},"llm":{"provider":"gateway","gateway_url":"https://openrouter.ai/api","gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt":{"url":"https://kitt.glimps.lan","api_key":"kitt-key"}}}`
+	valid := `{"tools":{"gmalware":{"expert_url":"https://gmalware.example","username":"svc-levia","password":"secret"},"multiscripts":{"enabled":true,"url":"https://ms.example/v1/chat/completions","token":"ms-token"}},"llm":{"provider":"gateway","gateway_url":"https://openrouter.ai/api","gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt":{"url":"https://kitt.glimps.lan","api_key":"kitt-key"}}}`
 	t.Run("defaults are valid once the account is set", func(t *testing.T) {
 		config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(valid))
 		if err != nil {
@@ -96,10 +96,10 @@ func TestLeviaConfig(t *testing.T) {
 		if !ok {
 			t.Fatal("Strip() must return a LeviaConfig")
 		}
-		if stripped.Tools.GMalware.Password != "" || stripped.LLM.GatewayKey != "" || stripped.LLM.AnthropicAPIKey != "" || stripped.LLM.ClaudeOAuthToken != "" || stripped.LLM.Kitt.APIKey != "" {
+		if stripped.Tools.GMalware.Password != "" || stripped.LLM.GatewayKey != "" || stripped.LLM.AnthropicAPIKey != "" || stripped.LLM.ClaudeOAuthToken != "" || stripped.LLM.Kitt.APIKey != "" || stripped.Tools.Multiscripts.Token != "" {
 			t.Errorf("Strip() kept a secret: %+v", stripped)
 		}
-		if p, _ := config.(*LeviaConfig); p.Tools.GMalware.Password != "secret" {
+		if p, _ := config.(*LeviaConfig); p.Tools.GMalware.Password != "secret" || p.Tools.Multiscripts.Token != "ms-token" {
 			t.Error("Strip() must not modify the original config")
 		}
 	})
@@ -350,8 +350,8 @@ func TestLeviaConfig_LegacyToolsMigrated(t *testing.T) {
 	if tools.GMalware != (LeviaGMalwareTool{ExpertURL: "https://gmalware.example", Username: "svc", Password: "secret", NoCertCheck: true}) {
 		t.Errorf("tools.gmalware = %+v", tools.GMalware)
 	}
-	if tools.GES.Password != "g" || !tools.OpenSearch.Enabled || tools.OpenSearch.MaxQueries != 5 {
-		t.Errorf("tools.ges = %+v, tools.open_search = %+v", tools.GES, tools.OpenSearch)
+	if tools.GES.Password != "g" || !tools.ExternalSearch.Enabled || tools.ExternalSearch.MaxQueries != 5 {
+		t.Errorf("tools.ges = %+v, tools.open_search = %+v", tools.GES, tools.ExternalSearch)
 	}
 	if len(tools.MCPServers) != 1 || tools.MCPServers[0].AuthValue != "k" {
 		t.Errorf("tools.mcp_servers = %+v", tools.MCPServers)

@@ -714,7 +714,7 @@ func InitDefault(connectorType string) (config any, err error) {
 			},
 			Tools: LeviaToolsConfig{
 				MCPServers: []LeviaMCPServer{},
-				OpenSearch: LeviaOpenSearchConfig{
+				ExternalSearch: LeviaOpenSearchConfig{
 					Hash:           "autonomous",
 					IOC:            "on_approval",
 					Strings:        "on_approval",
