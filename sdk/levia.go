@@ -22,7 +22,7 @@ type LeviaConfig struct {
 	LLM LeviaLLMConfig `json:"llm" yaml:"llm" mapstructure:"llm" desc:"How Levia reaches its LLM: choose ONE provider and fill in only its fields (the others are ignored). kitt is apart: only for the steps whose model is a kitt model. Check with the Tools tab of Levia"`
 
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
-	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger)"`
+	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger); empty: every connector"`
 
 	Actions        LeviaActionsConfig     `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
 	Deepening      LeviaDeepeningConfig   `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
