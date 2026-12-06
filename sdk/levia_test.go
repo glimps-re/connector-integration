@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -499,5 +500,31 @@ func TestLeviaConfig_MultiscriptsMovedIntoArtifactLab(t *testing.T) {
 	}
 	if ms := c.Tools.ArtifactLab.Multiscripts; !ms.Enabled || ms.Token != "t" {
 		t.Errorf("tools.multiscripts not moved into tools.scriptlab.multiscripts: %+v", ms)
+	}
+}
+
+func TestLeviaConfig_OpenCTI(t *testing.T) {
+	gm := `"gmalware":{"expert_url":"https://g.example","username":"u","password":"p"}`
+	raw := `{"tools":{` + gm + `,"opencti":{"url":"https://cti.example","token":"cti-token"}}}`
+	config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw))
+	if err != nil {
+		t.Fatalf("BindAndValidateConfig() error = %v", err)
+	}
+	c := config.(*LeviaConfig)
+	o := c.Tools.OpenCTI
+	if o.Enrichment != "validation" || o.Marking != "TLP:AMBER" || o.Author != "Levia (GLIMPS)" || len(o.PublishCodes) != 5 || o.Indicators {
+		t.Errorf("OpenCTI defaults = %+v", o)
+	}
+	if c.Strip().(LeviaConfig).Tools.OpenCTI.Token != "" || c.Tools.OpenCTI.Token != "cti-token" {
+		t.Error("Strip() must drop the OpenCTI token, and only in the copy")
+	}
+	for _, bad := range []string{`{"enrichment":"always"}`, `{"publish_codes":["DNL"]}`, `{"url":"not a url"}`} {
+		raw := `{"tools":{` + gm + `,"opencti":` + bad + `}}`
+		if _, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw)); err == nil {
+			t.Errorf("BindAndValidateConfig(opencti %s) want error", bad)
+		}
+	}
+	if !slices.Contains(events.ProposedActionType("").Values(), events.ProposedOpenCTIReport) {
+		t.Error("opencti_report must be a valid proposed action type")
 	}
 }

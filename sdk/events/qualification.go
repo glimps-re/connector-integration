@@ -299,13 +299,15 @@ const (
 	ProposedInteractiveSandbox ProposedActionType = "interactive_sandbox"
 	// read the body of an email (personal data): the agent qualifies from headers, links and rules otherwise
 	ProposedReadEmailBody ProposedActionType = "read_email_body"
+	// publish the sheet as a report in the OpenCTI of Levia (written by Levia, not the agent)
+	ProposedOpenCTIReport ProposedActionType = "opencti_report"
 )
 
 func (ProposedActionType) Values() []ProposedActionType {
 	return []ProposedActionType{
 		ProposedRestore, ProposedReportFP, ProposedReportFN, ProposedQuarantine,
 		ProposedEscalate, ProposedInformClient, ProposedResubmitDynamic, ProposedRequestCapa, ProposedReverse,
-		ProposedOpenSearch, ProposedCustomTool, ProposedInteractiveSandbox, ProposedReadEmailBody,
+		ProposedOpenSearch, ProposedCustomTool, ProposedInteractiveSandbox, ProposedReadEmailBody, ProposedOpenCTIReport,
 	}
 }
 

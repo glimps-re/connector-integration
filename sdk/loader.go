@@ -722,6 +722,12 @@ func InitDefault(connectorType string) (config any, err error) {
 					AllowedDomains: []string{},
 					DeniedDomains:  []string{},
 				},
+				OpenCTI: LeviaOpenCTIConfig{
+					Enrichment:   "validation",
+					Marking:      "TLP:AMBER",
+					Author:       "Levia (GLIMPS)",
+					PublishCodes: []string{"VP-C", "VP-P", "RC", "FP-P", "FN-P"},
+				},
 			},
 			RetryFailed: LeviaRetryFailedConfig{
 				Delay:      Duration(time.Hour),

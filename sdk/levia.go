@@ -74,6 +74,7 @@ type LeviaToolsConfig struct {
 	// Go field names are the titles shown by the console: ExternalSearch and ArtifactLab, keys unchanged.
 	ExternalSearch LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"External search on the web of hashes, IOCs and strings (mcp-opensearch service), with rights per kind of query"`
 	ArtifactLab    LeviaScriptLabTool    `json:"scriptlab" yaml:"scriptlab" mapstructure:"scriptlab" desc:"Confined lab working on the artifacts (mcp-scriptlab service in front of cti-chain: script-lab, Ghidra, RePythonNET): targeted reverse once an analyst approved it, script analysis by multiscripts"`
+	OpenCTI        LeviaOpenCTIConfig    `json:"opencti" yaml:"opencti" mapstructure:"opencti" desc:"OpenCTI of Levia: correlation and consultation during the qualifications and in the chat (read), enrichment with the qualification reports (written by Levia once approved)"`
 	MCPServers     []LeviaMCPServer      `json:"mcp_servers" yaml:"mcp_servers" mapstructure:"mcp_servers" validate:"dive" desc:"MCP servers of the client (CMDB, EDR, SIEM, internal IOC base, sample warehouse) Levia may query; a tool not listed is refused"`
 }
 
@@ -122,6 +123,20 @@ type LeviaGESConfig struct {
 	Username    string `json:"username" yaml:"username" mapstructure:"username" desc:"GES account of Levia (read access to the emails)"`
 	Password    string `json:"password,omitempty" yaml:"password" mapstructure:"password" password:"true" desc:"Password of the GES account"`
 	NoCertCheck bool   `json:"no_cert_check" yaml:"no_cert_check" mapstructure:"no_cert_check" desc:"Disable certificate check for GES"`
+}
+
+// LeviaOpenCTIConfig is the OpenCTI of Levia, reached through its GraphQL API with the token of a dedicated account.
+// The agent only reads (correlation, consultation); the reports are written by the Levia service from the sheet, once
+// the action opencti_report is approved (by an analyst, or by Levia in autonomous mode on high confidence).
+type LeviaOpenCTIConfig struct {
+	URL          string   `json:"url" yaml:"url" mapstructure:"url" validate:"omitempty,url" desc:"OpenCTI URL (e.g. https://opencti.example.glimps.re); empty: no OpenCTI"`
+	Token        string   `json:"token,omitempty" yaml:"token" mapstructure:"token" password:"true" desc:"API token of the OpenCTI account of Levia (read; write too for the enrichment)"`
+	NoCertCheck  bool     `json:"no_cert_check" yaml:"no_cert_check" mapstructure:"no_cert_check" desc:"Disable certificate check for OpenCTI"`
+	Enrichment   string   `json:"enrichment" yaml:"enrichment" mapstructure:"enrichment" validate:"omitempty,oneof=off validation autonomous" desc:"Publishing the qualification reports: off (read only), validation (default: an analyst approves each report) or autonomous (Levia publishes its high-confidence conclusions)"`
+	Marking      string   `json:"marking" yaml:"marking" mapstructure:"marking" desc:"Marking of everything Levia writes, as defined in OpenCTI (default TLP:AMBER: the reports carry client data)"`
+	Author       string   `json:"author" yaml:"author" mapstructure:"author" desc:"Identity that authors the reports in OpenCTI (default 'Levia (GLIMPS)'); Levia recognises its previous reports by it"`
+	PublishCodes []string `json:"publish_codes" yaml:"publish_codes" mapstructure:"publish_codes" validate:"dive,oneof=VP-C VP-P RC FP-P FN-P RAS" desc:"Codes of the qualifications proposed for publication (default VP-C, VP-P, RC, FP-P, FN-P; a doubt not resolved is never published)"`
+	Indicators   bool     `json:"indicators" yaml:"indicators" mapstructure:"indicators" desc:"Also create indicators (detection patterns) for the IoCs of malicious verdicts: they may feed the detection of the client"`
 }
 
 // LeviaMCPServer is an MCP server of the client, reached over the network (streamable HTTP or SSE: no stdio, nothing
@@ -220,6 +235,7 @@ func (c *LeviaConfig) Strip() any {
 	cc.LLM.Kitt.APIKey = ""
 	cc.Tools.GES.Password = ""
 	cc.Tools.ArtifactLab.Multiscripts.Token = ""
+	cc.Tools.OpenCTI.Token = ""
 	cc.Tools.MCPServers = make([]LeviaMCPServer, len(c.Tools.MCPServers))
 	for i, s := range c.Tools.MCPServers {
 		s.AuthValue = ""
