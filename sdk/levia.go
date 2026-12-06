@@ -32,7 +32,7 @@ type LeviaConfig struct {
 	Models         LeviaModelsConfig      `json:"models" yaml:"models" mapstructure:"models" desc:"Model of each step. Providers anthropic and claude_subscription: claude-haiku, claude-sonnet, claude-opus. Provider gateway: the names of the gateway (e.g. anthropic/claude-sonnet-5.5 on OpenRouter). kitt: kitt-haiku, kitt-sonnet, kitt-opus or kitt/<model>"`
 	Budgets        LeviaBudgetsConfig     `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
-	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" reconfigurable:"false" desc:"Number of qualifications processed in parallel (restart required)"`
+	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" desc:"Number of qualifications processed in parallel (applied without restart; a removed worker ends its current qualification first)"`
 	Debug   bool `json:"debug" yaml:"debug" mapstructure:"debug" desc:"Enable debug log"`
 }
 

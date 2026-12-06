@@ -75,8 +75,8 @@ func TestLeviaConnectorType(t *testing.T) {
 	if _, old := fields["llm_gateway_url"]; old {
 		t.Error("llm_gateway_url must have moved into llm")
 	}
-	if f := fields["workers"]; f.Reconfigurable {
-		t.Error("workers must not be reconfigurable")
+	if f := fields["workers"]; !f.Reconfigurable {
+		t.Error("workers must be reconfigurable (Levia resizes its workers on a new config)")
 	}
 	budgets := map[string]ConfigField{}
 	for _, f := range fields["budgets"].Properties {
