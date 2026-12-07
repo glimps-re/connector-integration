@@ -37,10 +37,12 @@ const (
 	ActionChat ActionType = "chat"
 	// check that every tool of the agent is reachable and accepts its credentials (event tools_check)
 	ActionCheckTools ActionType = "check-tools"
+	// an analyst sets the verdict of a concluded qualification (e.g. undetermined), and may report it to GLIMPS
+	ActionOverrideVerdict ActionType = "override-verdict"
 )
 
 func (ActionType) Values() []ActionType {
-	return []ActionType{ActionUpdateConfig, ActionStop, ActionStart, ActionRestore, ActionQualify, ActionResolveAction, ActionDeepen, ActionChat, ActionCheckTools}
+	return []ActionType{ActionUpdateConfig, ActionStop, ActionStart, ActionRestore, ActionQualify, ActionResolveAction, ActionDeepen, ActionChat, ActionCheckTools, ActionOverrideVerdict}
 }
 
 // TaskActionTag is the validator tag validating an ActionType.
@@ -94,6 +96,19 @@ type DeepenActionContent struct {
 	Target          string                    `json:"target,omitempty" desc:"e.g. function addresses, file of the tree"`
 	Reason          string                    `json:"reason,omitempty" desc:"the question the deepening must answer"`
 	Author          string                    `json:"author"`
+}
+
+// OverrideVerdictActionContent forwards the verdict an analyst set on a concluded qualification. The manager has
+// already stored it (override, kept over later verdicts of the agent); the agent rebuilds the actions of the sheet
+// for the new category and, with Report, approves in the analyst's name the report of the verdict to GLIMPS (a
+// legitimate file stored in glimps-reports, a false negative reported).
+type OverrideVerdictActionContent struct {
+	QualificationID string                         `json:"qualification_id" validate:"required"`
+	Category        events.QualificationCategory   `json:"category" validate:"required,qualification_category,ne=failed"`
+	Confidence      events.QualificationConfidence `json:"confidence,omitempty" validate:"omitempty,qualification_confidence"`
+	Comment         string                         `json:"comment,omitempty" validate:"max=2000"`
+	Author          string                         `json:"author"`
+	Report          bool                           `json:"report,omitempty" desc:"report the verdict to GLIMPS"`
 }
 
 // ChatActionContent is a chat message of the console for an agent. History carries the previous turns of the

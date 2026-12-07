@@ -88,6 +88,7 @@ type Agent interface {
 	Deepen(ctx context.Context, content DeepenActionContent) (err error)
 	Chat(ctx context.Context, content ChatActionContent) (err error)
 	CheckTools(ctx context.Context, content CheckToolsActionContent) (err error)
+	OverrideVerdict(ctx context.Context, content OverrideVerdictActionContent) (err error)
 }
 
 type HTTPError struct {
@@ -227,7 +228,7 @@ func (c ConnectorManagerClient) Start(ctx context.Context, connector Connector) 
 					taskError = fmt.Sprintf("error restoring element %s, error: %s\n", restoreAction.ID, err.Error())
 					logger.Error(taskError)
 				}
-			case ActionQualify, ActionResolveAction, ActionDeepen, ActionChat, ActionCheckTools:
+			case ActionQualify, ActionResolveAction, ActionDeepen, ActionChat, ActionCheckTools, ActionOverrideVerdict:
 				taskError = c.handleAgentTask(ctx, connector, task)
 			default:
 				taskError = fmt.Sprintf("error unsupported task action %q", task.Action)
@@ -282,6 +283,17 @@ func (c ConnectorManagerClient) handleAgentTask(ctx context.Context, connector C
 		}
 		if err = agent.ResolveAction(ctx, content); err != nil {
 			return fmt.Sprintf("error resolving action %s, error: %v", content.ActionID, err)
+		}
+	case ActionOverrideVerdict:
+		content := OverrideVerdictActionContent{}
+		if err = json.Unmarshal(task.Content, &content); err != nil {
+			return fmt.Sprintf("error reading override-verdict task, error: %v", err)
+		}
+		if err = v.Validate(content); err != nil {
+			return fmt.Sprintf("error invalid override-verdict task, error: %v", err)
+		}
+		if err = agent.OverrideVerdict(ctx, content); err != nil {
+			return fmt.Sprintf("error setting the verdict of qualification %s, error: %v", content.QualificationID, err)
 		}
 	case ActionDeepen:
 		content := DeepenActionContent{}

@@ -170,6 +170,10 @@ func (a agentMock) CheckTools(ctx context.Context, content CheckToolsActionConte
 	return nil
 }
 
+func (a agentMock) OverrideVerdict(ctx context.Context, content OverrideVerdictActionContent) error {
+	return nil
+}
+
 type connectorMock struct{}
 
 func (connectorMock) Start(ctx context.Context) error                             { return nil }
@@ -214,6 +218,9 @@ func TestHandleAgentTask(t *testing.T) {
 		{name: "chat without text", connector: agent, task: Task{Action: ActionChat, Content: json.RawMessage(`{"conversation_id":"c1","message_id":"m2"}`)}, wantErr: true},
 		{name: "check tools", connector: agent, task: Task{Action: ActionCheckTools, Content: json.RawMessage(`{"check_id":"k1","requested_by":"alice"}`)}},
 		{name: "check tools without id", connector: agent, task: Task{Action: ActionCheckTools, Content: json.RawMessage(`{}`)}, wantErr: true},
+		{name: "override verdict", connector: agent, task: Task{Action: ActionOverrideVerdict, Content: json.RawMessage(`{"qualification_id":"q1","category":"fp_detected","confidence":"high","author":"alice","report":true}`)}},
+		{name: "override verdict failed category", connector: agent, task: Task{Action: ActionOverrideVerdict, Content: json.RawMessage(`{"qualification_id":"q1","category":"failed"}`)}, wantErr: true},
+		{name: "override verdict unknown category", connector: agent, task: Task{Action: ActionOverrideVerdict, Content: json.RawMessage(`{"qualification_id":"q1","category":"maybe"}`)}, wantErr: true},
 		{name: "deepen non deepening type", connector: agent, task: Task{Action: ActionDeepen, Content: json.RawMessage(`{"qualification_id":"q1","action_id":"a","type":"restore"}`)}, wantErr: true},
 	}
 	for _, tt := range tests {
