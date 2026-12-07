@@ -69,9 +69,9 @@ type ConnectorManagerClientConfig struct {
 	// own, one call at a time and in their order (changes during a call are
 	// coalesced, the last call always gives the current state). It must not
 	// block, may send requests to the console, and may be called after Start
-	// returns (events and acknowledgements still reach the console). Not read
-	// from the configuration file.
-	OnKeyRefused func(refused bool) `mapstructure:"-"`
+	// returns (events and acknowledgements still reach the console). Left out
+	// when the configuration is read or written (mapstructure, JSON, YAML).
+	OnKeyRefused func(refused bool) `mapstructure:"-" json:"-" yaml:"-"`
 }
 
 type ConnectorManagerClient struct {
