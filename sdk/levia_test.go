@@ -505,7 +505,7 @@ func TestLeviaConfig_MultiscriptsMovedIntoArtifactLab(t *testing.T) {
 
 func TestLeviaConfig_OpenCTI(t *testing.T) {
 	gm := `"gmalware":{"expert_url":"https://g.example","username":"u","password":"p"}`
-	raw := `{"tools":{` + gm + `,"opencti":{"url":"https://cti.example","token":"cti-token"}}}`
+	raw := `{"tools":{` + gm + `,"opencti":{"url":"https://cti.example","public_url":"http://localhost:8080","token":"cti-token"}}}`
 	config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw))
 	if err != nil {
 		t.Fatalf("BindAndValidateConfig() error = %v", err)
@@ -514,6 +514,13 @@ func TestLeviaConfig_OpenCTI(t *testing.T) {
 	o := c.Tools.OpenCTI
 	if o.Enrichment != "validation" || o.Marking != "TLP:AMBER" || o.Author != "Levia (GLIMPS)" || len(o.PublishCodes) != 5 || o.Indicators {
 		t.Errorf("OpenCTI defaults = %+v", o)
+	}
+	if o.PublicURL != "http://localhost:8080" {
+		t.Errorf("OpenCTI public_url = %q", o.PublicURL)
+	}
+	bad := `{"tools":{` + gm + `,"opencti":{"url":"https://cti.example","public_url":"not a url"}}}`
+	if _, err := BindAndValidateConfig(LeviaKey, json.RawMessage(bad)); err == nil {
+		t.Error("an invalid OpenCTI public_url must be refused")
 	}
 	if c.Strip().(LeviaConfig).Tools.OpenCTI.Token != "" || c.Tools.OpenCTI.Token != "cti-token" {
 		t.Error("Strip() must drop the OpenCTI token, and only in the copy")

@@ -130,6 +130,7 @@ type LeviaGESConfig struct {
 // the action opencti_report is approved (by an analyst, or by Levia in autonomous mode on high confidence).
 type LeviaOpenCTIConfig struct {
 	URL          string   `json:"url" yaml:"url" mapstructure:"url" validate:"omitempty,url" desc:"OpenCTI URL (e.g. https://opencti.example.glimps.re); empty: no OpenCTI"`
+	PublicURL    string   `json:"public_url" yaml:"public_url" mapstructure:"public_url" validate:"omitempty,url" desc:"OpenCTI URL in the links shown in the console, as the analysts reach it (e.g. http://localhost:8080 when Levia reaches it at http://host.docker.internal:8080); empty: the URL above"`
 	Token        string   `json:"token,omitempty" yaml:"token" mapstructure:"token" password:"true" desc:"API token of the OpenCTI account of Levia (read; write too for the enrichment)"`
 	NoCertCheck  bool     `json:"no_cert_check" yaml:"no_cert_check" mapstructure:"no_cert_check" desc:"Disable certificate check for OpenCTI"`
 	Enrichment   string   `json:"enrichment" yaml:"enrichment" mapstructure:"enrichment" validate:"omitempty,oneof=off validation autonomous" desc:"Publishing the qualification reports: off (read only), validation (default: an analyst approves each report) or autonomous (Levia publishes its high-confidence conclusions)"`
