@@ -133,6 +133,8 @@ func eventually(t *testing.T, what string, cond func() bool) {
 }
 
 func TestStart_StopAcksBufferedTasksWithAnError(t *testing.T) {
+	setPollFloor(t, 0)
+
 	f := &fakeConsole{
 		queue: []Task{restoreTask("run"), restoreTask("buf1"), restoreTask("buf2")},
 		acks:  map[string]string{},
@@ -173,6 +175,8 @@ func TestStart_StopAcksBufferedTasksWithAnError(t *testing.T) {
 }
 
 func TestStart_StopStaysBoundedWhenConsoleDoesNotAnswer(t *testing.T) {
+	setPollFloor(t, 0)
+
 	prev := ackTimeout
 	ackTimeout = 500 * time.Millisecond
 	t.Cleanup(func() { ackTimeout = prev })
