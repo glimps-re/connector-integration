@@ -684,14 +684,7 @@ func TestCall_HTTPErrorBodyDoesNotHoldTheReadBuffer(t *testing.T) {
 func logLevels(t *testing.T, raw string) (count map[string]int, msgs map[string][]string) {
 	t.Helper()
 	count, msgs = map[string]int{}, map[string][]string{}
-	for line := range strings.SplitSeq(strings.TrimSpace(raw), "\n") {
-		if line == "" {
-			continue
-		}
-		var rec struct{ Level, Msg string }
-		if err := json.Unmarshal([]byte(line), &rec); err != nil {
-			t.Fatalf("log line %q: %v", line, err)
-		}
+	for _, rec := range logRecords(t, raw) {
 		count[rec.Level]++
 		msgs[rec.Level] = append(msgs[rec.Level], rec.Msg)
 	}
@@ -797,16 +790,29 @@ func TestPoll_QuotaErrorLogLineIsBounded(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(getTasksResp{})
 	}))
 	t.Cleanup(srv.Close)
-	c := quotaClient(t, srv, []error{gdetect.HTTPError{Status: "502 Bad Gateway", Code: http.StatusBadGateway, Body: strings.Repeat("x", 1<<20)}})
+	huge := gdetect.HTTPError{Status: "502 Bad Gateway", Code: http.StatusBadGateway, Body: strings.Repeat("x", 1<<20)}
+	c := quotaClient(t, srv, []error{huge, huge})
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	pushing := healthLog{what: "metrics push", log: log}
 	quotas := healthLog{what: "quotas fetch", log: log}
-	if _, err := c.poll(context.Background(), &pushing, &quotas); err != nil {
-		t.Fatal(err)
+	for range 2 {
+		if _, err := c.poll(context.Background(), &pushing, &quotas); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if buf.Len() == 0 || buf.Len() > 2<<10 {
-		t.Errorf("log size = %d bytes, want 1 line of at most 2 KiB", buf.Len())
+	count, _ := logLevels(t, buf.String())
+	if count["ERROR"] != 1 || count["DEBUG"] != 1 {
+		t.Fatalf("levels = %v, want 1 ERROR (first failure) and 1 DEBUG (still failing):\n%.300s", count, buf.String())
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("%d log lines, want 2", len(lines))
+	}
+	for _, line := range lines {
+		if len(line) > 2<<10 {
+			t.Errorf("log line = %d bytes, want at most 2 KiB: %.80s", len(line), line)
+		}
 	}
 }
 

@@ -349,27 +349,30 @@ func (c ConnectorManagerClient) failBufferedTasks(ctx context.Context, first *Ta
 	deadline, cancel := context.WithTimeout(context.WithoutCancel(ctx), ackTimeout)
 	defer cancel()
 	var left []string
+	var cause error
 	fail := func(task Task) (stop bool) {
 		err := c.ackTask(deadline, task.ID, stoppedTaskError)
-		switch {
-		case errors.Is(err, ErrUnauthorizedConnector):
+		if err != nil {
 			left = append(left, task.ID)
-			return true
-		case err != nil:
-			left = append(left, task.ID)
+			if cause == nil {
+				cause = err
+			}
 		}
-		return false
+		return errors.Is(err, ErrUnauthorizedConnector)
 	}
 	stopped := first != nil && fail(*first)
 	for !stopped {
 		select {
 		case task, ok := <-tasks:
 			if !ok {
-				c.logLeft(left)
+				c.logLeft(left, cause)
 				return
 			}
 			stopped = fail(task)
 		case <-deadline.Done():
+			if cause == nil {
+				cause = deadline.Err()
+			}
 			stopped = true
 		}
 	}
@@ -377,20 +380,26 @@ func (c ConnectorManagerClient) failBufferedTasks(ctx context.Context, first *Ta
 		select {
 		case task, ok := <-tasks:
 			if !ok {
-				c.logLeft(left)
+				c.logLeft(left, cause)
 				return
 			}
 			left = append(left, task.ID)
 		default:
-			c.logLeft(left)
+			c.logLeft(left, cause)
 			return
 		}
 	}
 }
 
-func (ConnectorManagerClient) logLeft(ids []string) {
+// logLeft logs at WARN the tasks left unacknowledged at the stop, with the
+// cause: the first acknowledgement error, or the end of the ack budget when no
+// acknowledgement failed.
+func (ConnectorManagerClient) logLeft(ids []string, cause error) {
 	if len(ids) > 0 {
-		logger.Warn("tasks left unacknowledged at the stop", slog.Any("task-ids", ids))
+		logger.Warn("tasks left unacknowledged at the stop",
+			slog.Any("task-ids", ids),
+			slog.String("cause", loggedError(cause)),
+			slog.String("kind", errorKind(cause)))
 	}
 }
 
