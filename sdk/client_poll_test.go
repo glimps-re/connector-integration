@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/glimps-re/connector-integration/sdk/events"
+	"github.com/glimps-re/go-gdetect/pkg/gdetect"
+	gdetectmock "github.com/glimps-re/go-gdetect/pkg/gdetect/mock"
 )
 
 const revokedBody = `{"errors":[{"API Key":"revoked api key"}],"code":2}`
@@ -96,6 +98,7 @@ func fastBackoff(t *testing.T, minWait, maxWait time.Duration) {
 // startPolling runs tasks() until the test ends and waits for its goroutine.
 func startPolling(t *testing.T, c ConnectorManagerClient) <-chan Task {
 	t.Helper()
+	setPollFloor(t, 0)
 	ctx, cancel := context.WithCancel(context.Background())
 	tasks := c.tasks(ctx)
 	t.Cleanup(func() {
@@ -241,6 +244,7 @@ func TestSleepCtx_StopsAtCancel(t *testing.T) {
 }
 
 func TestStart_AckRefusedDoesNotStopStart(t *testing.T) {
+	setPollFloor(t, 0)
 	fastBackoff(t, 10*time.Millisecond, 40*time.Millisecond)
 	p := &pollConsole{}
 	p.ackStatus.Store(http.StatusUnauthorized)
@@ -595,4 +599,355 @@ func TestCall_ResponseBodyIsBounded(t *testing.T) {
 			}
 		})
 	}
+}
+
+func setPollFloor(t *testing.T, d time.Duration) {
+	t.Helper()
+	prev := pollFloor
+	pollFloor = d
+	t.Cleanup(func() { pollFloor = prev })
+}
+
+func TestErrorBody_CopiesAndBounds(t *testing.T) {
+	t.Run("big body is cut and not aliased", func(t *testing.T) {
+		in := bytes.Repeat([]byte("a"), 8<<20)
+		out := errorBody(in)
+		if len(out) != maxErrorBody {
+			t.Fatalf("len = %d, want %d", len(out), maxErrorBody)
+		}
+		if cap(out) > maxErrorBody {
+			t.Errorf("cap = %d, want at most %d: the read buffer is still held", cap(out), maxErrorBody)
+		}
+		in[0] = 'b'
+		if out[0] != 'a' {
+			t.Error("changing the input changed the output: aliased")
+		}
+	})
+	t.Run("short body is copied", func(t *testing.T) {
+		in := []byte("0123456789")
+		out := errorBody(in)
+		if !bytes.Equal(out, in) {
+			t.Fatalf("out = %q, want %q", out, in)
+		}
+		in[0] = 'X'
+		if out[0] != '0' {
+			t.Error("changing the input changed the output: aliased")
+		}
+		if cap(out) > maxErrorBody {
+			t.Errorf("cap = %d, want at most %d", cap(out), maxErrorBody)
+		}
+	})
+	t.Run("body of exactly maxErrorBody", func(t *testing.T) {
+		in := bytes.Repeat([]byte("a"), maxErrorBody)
+		out := errorBody(in)
+		if len(out) != maxErrorBody {
+			t.Fatalf("len = %d, want %d", len(out), maxErrorBody)
+		}
+		in[0] = 'b'
+		if out[0] != 'a' {
+			t.Error("aliased")
+		}
+	})
+	t.Run("one byte over", func(t *testing.T) {
+		if n := len(errorBody(make([]byte, maxErrorBody+1))); n != maxErrorBody {
+			t.Errorf("len = %d, want %d", n, maxErrorBody)
+		}
+	})
+	t.Run("nil and empty", func(t *testing.T) {
+		if out := errorBody(nil); out != nil {
+			t.Errorf("nil body gave %v, want nil", out)
+		}
+		if out := errorBody([]byte{}); len(out) != 0 {
+			t.Errorf("empty body gave %v", out)
+		}
+	})
+}
+
+func TestCall_HTTPErrorBodyDoesNotHoldTheReadBuffer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, strings.Repeat("x", 1<<20))
+	}))
+	t.Cleanup(srv.Close)
+
+	err := newTestClient(srv).call(context.Background(), http.MethodPost, "config", nil, new(getConfigResponse))
+	var httpErr HTTPError
+	if !errors.As(err, &httpErr) {
+		t.Fatalf("err = %.100v, want an HTTPError", err)
+	}
+	if len(httpErr.Body) != maxErrorBody || cap(httpErr.Body) > maxErrorBody {
+		t.Errorf("body len/cap = %d/%d, want %d/%d at most", len(httpErr.Body), cap(httpErr.Body), maxErrorBody, maxErrorBody)
+	}
+}
+
+// logLevels counts the records of a JSON log by level and keeps the messages.
+func logLevels(t *testing.T, raw string) (count map[string]int, msgs map[string][]string) {
+	t.Helper()
+	count, msgs = map[string]int{}, map[string][]string{}
+	for line := range strings.SplitSeq(strings.TrimSpace(raw), "\n") {
+		if line == "" {
+			continue
+		}
+		var rec struct{ Level, Msg string }
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		count[rec.Level]++
+		msgs[rec.Level] = append(msgs[rec.Level], rec.Msg)
+	}
+	return count, msgs
+}
+
+func quotaClient(t *testing.T, srv *httptest.Server, quotaErrs []error) ConnectorManagerClient {
+	t.Helper()
+	var calls atomic.Int32
+	c := newTestClient(srv)
+	c.metricsCollector.SetDetectClient(&gdetectmock.MockGDetectSubmitter{
+		GetProfileStatusMock: func(context.Context) (gdetect.ProfileStatus, error) {
+			i := int(calls.Add(1)) - 1
+			if i < len(quotaErrs) {
+				return gdetect.ProfileStatus{}, quotaErrs[i]
+			}
+			return gdetect.ProfileStatus{}, nil
+		},
+	})
+	return c
+}
+
+func TestPoll_QuotaErrorsLoggedOnStateChange(t *testing.T) {
+	var tasksReqs atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+		if r.Method == http.MethodGet && r.URL.Path == basePath+"/tasks" {
+			tasksReqs.Add(1)
+			_ = json.NewEncoder(w).Encode(getTasksResp{})
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	const n = 5
+	errs := make([]error, n)
+	for i := range errs {
+		errs[i] = errors.New("gmalware unreachable")
+	}
+	c := quotaClient(t, srv, errs)
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	pushing := healthLog{what: "metrics push", log: log}
+	quotas := healthLog{what: "quotas fetch", log: log}
+
+	rounds := n + 2
+	for i := range rounds {
+		if _, err := c.poll(context.Background(), &pushing, &quotas); err != nil {
+			t.Fatalf("poll %d: %v: a quota failure must not fail the round", i, err)
+		}
+	}
+
+	if got := int(tasksReqs.Load()); got != rounds {
+		t.Errorf("GET /tasks = %d, want %d (one per round)", got, rounds)
+	}
+	count, msgs := logLevels(t, buf.String())
+	want := map[string]int{"ERROR": 1, "DEBUG": n - 1, "INFO": 1}
+	for level, w := range want {
+		if count[level] != w {
+			t.Errorf("%s lines = %d, want %d (log:\n%s)", level, count[level], w, buf.String())
+		}
+	}
+	if len(msgs["ERROR"]) == 1 && !strings.HasPrefix(msgs["ERROR"][0], "quotas fetch failed") {
+		t.Errorf("ERROR = %q, want a \"quotas fetch failed\" line", msgs["ERROR"][0])
+	}
+	if len(msgs["INFO"]) == 1 && msgs["INFO"][0] != "quotas fetch works again" {
+		t.Errorf("INFO = %q, want \"quotas fetch works again\"", msgs["INFO"][0])
+	}
+	if pushing.kind != "" || strings.Contains(buf.String(), "metrics push") {
+		t.Errorf("the pushing healthLog was touched by quota errors (kind %q, log:\n%s)", pushing.kind, buf.String())
+	}
+}
+
+func TestPoll_QuotaErrorKindChangeLogsAgain(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+		_ = json.NewEncoder(w).Encode(getTasksResp{})
+	}))
+	t.Cleanup(srv.Close)
+	c := quotaClient(t, srv, []error{
+		errors.New("down"), errors.New("down"),
+		gdetect.HTTPError{Status: "503 Service Unavailable", Code: http.StatusServiceUnavailable},
+		gdetect.HTTPError{Status: "503 Service Unavailable", Code: http.StatusServiceUnavailable},
+		gdetect.HTTPError{Status: "401 Unauthorized", Code: http.StatusUnauthorized},
+	})
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	pushing := healthLog{what: "metrics push", log: log}
+	quotas := healthLog{what: "quotas fetch", log: log}
+	for range 6 {
+		if _, err := c.poll(context.Background(), &pushing, &quotas); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count, _ := logLevels(t, buf.String())
+	if count["ERROR"] != 3 || count["DEBUG"] != 2 || count["INFO"] != 1 {
+		t.Errorf("levels = %v, want 3 ERROR (one per kind), 2 DEBUG, 1 INFO (log:\n%s)", count, buf.String())
+	}
+}
+
+func TestPoll_QuotaErrorLogLineIsBounded(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+		_ = json.NewEncoder(w).Encode(getTasksResp{})
+	}))
+	t.Cleanup(srv.Close)
+	c := quotaClient(t, srv, []error{gdetect.HTTPError{Status: "502 Bad Gateway", Code: http.StatusBadGateway, Body: strings.Repeat("x", 1<<20)}})
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	pushing := healthLog{what: "metrics push", log: log}
+	quotas := healthLog{what: "quotas fetch", log: log}
+	if _, err := c.poll(context.Background(), &pushing, &quotas); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() == 0 || buf.Len() > 2<<10 {
+		t.Errorf("log size = %d bytes, want 1 line of at most 2 KiB", buf.Len())
+	}
+}
+
+func TestPoll_QuotaFailureIndependentFromPushFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+		if r.Method == http.MethodGet {
+			_ = json.NewEncoder(w).Encode(getTasksResp{})
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	c := quotaClient(t, srv, nil)
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	pushing := healthLog{what: "metrics push", log: log}
+	quotas := healthLog{what: "quotas fetch", log: log}
+	for range 3 {
+		if _, err := c.poll(context.Background(), &pushing, &quotas); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if strings.Contains(buf.String(), "quotas fetch") || quotas.kind != "" {
+		t.Errorf("quotas healthLog reacted to a push failure (log:\n%s)", buf.String())
+	}
+	if count, _ := logLevels(t, buf.String()); count["ERROR"] != 1 {
+		t.Errorf("ERROR lines = %d, want 1 (log:\n%s)", count["ERROR"], buf.String())
+	}
+}
+
+func TestPoll_QuotaErrorAtStopIsNotReported(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(getTasksResp{})
+	}))
+	t.Cleanup(srv.Close)
+	c := quotaClient(t, srv, []error{context.Canceled})
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	pushing := healthLog{what: "metrics push", log: log}
+	quotas := healthLog{what: "quotas fetch", log: log}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _ = c.poll(ctx, &pushing, &quotas)
+	if buf.Len() != 0 || quotas.kind != "" {
+		t.Errorf("a quota error after the stop was reported:\n%s", buf.String())
+	}
+}
+
+// immediateConsole answers every GET /tasks at once and returns the arrival
+// times of those requests.
+func immediateConsole(t *testing.T) (*httptest.Server, func() []time.Time) {
+	t.Helper()
+	var mu sync.Mutex
+	var times []time.Time
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+		if r.Method == http.MethodGet && r.URL.Path == basePath+"/tasks" {
+			mu.Lock()
+			times = append(times, time.Now())
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(getTasksResp{})
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() []time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]time.Time(nil), times...)
+	}
+}
+
+func pollsWithin(t *testing.T, floor, window time.Duration) []time.Time {
+	t.Helper()
+	setPollFloor(t, floor)
+	srv, times := immediateConsole(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	tasks := newTestClient(srv).tasks(ctx)
+	time.Sleep(window)
+	cancel()
+	for range tasks {
+	}
+	return times()
+}
+
+func TestTasks_FloorBetweenPollsOnImmediateAnswers(t *testing.T) {
+	const floor, window = 50 * time.Millisecond, 500 * time.Millisecond
+	got := pollsWithin(t, floor, window)
+	if n := len(got); n > 11 {
+		t.Errorf("%d GET /tasks in %s with a %s floor, want at most 11", n, window, floor)
+	}
+	if len(got) < 5 {
+		t.Errorf("%d GET /tasks in %s, want at least 5: the floor must not stall the polling", len(got), window)
+	}
+	for i := 1; i < len(got); i++ {
+		// A poll starts before its GET /tasks leaves: allow some jitter.
+		if gap := got[i].Sub(got[i-1]); gap < floor/2 {
+			t.Errorf("polls %d and %d are %s apart, want about %s at least", i-1, i, gap, floor)
+		}
+	}
+
+	free := pollsWithin(t, 0, window)
+	if len(free) <= 3*len(got) {
+		t.Errorf("without floor: %d polls vs %d with it: the test does not measure the floor", len(free), len(got))
+	}
+}
+
+func TestTasks_FloorStopsAtCancel(t *testing.T) {
+	setPollFloor(t, time.Hour)
+	srv, times := immediateConsole(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	tasks := newTestClient(srv).tasks(ctx)
+	eventually(t, "the first poll", func() bool { return len(times()) == 1 })
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	done := make(chan struct{})
+	go func() {
+		for range tasks {
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the polling goroutine stays in the floor sleep after the cancel")
+	}
+}
+
+func TestTasks_FloorDoesNotDelayTheErrorBackoff(t *testing.T) {
+	setPollFloor(t, time.Hour)
+	fastBackoff(t, 10*time.Millisecond, 20*time.Millisecond)
+	p := &pollConsole{}
+	p.failStatus.Store(http.StatusInternalServerError)
+	srv := httptest.NewServer(http.HandlerFunc(p.handler))
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithCancel(context.Background())
+	tasks := newTestClient(srv).tasks(ctx)
+	t.Cleanup(func() {
+		cancel()
+		for range tasks {
+		}
+	})
+	eventually(t, "several error rounds well within one floor", func() bool { return p.polls.Load() >= 5 })
 }

@@ -17,6 +17,7 @@ import (
 	"os"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/cenkalti/backoff/v5"
 	"github.com/glimps-re/connector-integration/sdk/events"
@@ -440,20 +441,29 @@ var (
 	pollBackoffMax = 60 * time.Second
 )
 
+// pollFloor is the shortest time between the starts of two polls: a console
+// or a proxy that answers at once instead of holding the long poll must not
+// make the connector poll in a tight loop. A variable for tests.
+var pollFloor = time.Second
+
 // tasks polls the console until ctx ends and hands the tasks over on the
 // returned channel, closed at the end. An error, a refused key included, never
 // ends the polling: the next poll waits for an exponential backoff with jitter
-// between pollBackoffMin and pollBackoffMax, reset by a successful poll.
+// between pollBackoffMin and pollBackoffMax, reset by a successful poll. After a
+// successful poll the next one starts at least pollFloor after the start of
+// this one.
 func (c ConnectorManagerClient) tasks(ctx context.Context) (tasks <-chan Task) {
 	tasksC := make(chan Task, taskChannelBufferSize) // Buffer to allow multiple tasks to be queued
 	tasks = tasksC
 	go func(ctx context.Context, tasksC chan<- Task) {
 		defer close(tasksC)
 		wait := newPollBackOff()
-		polling := healthLog{what: "console polling", log: logger}
-		pushing := healthLog{what: "metrics push", log: logger}
+		polling := healthLog{what: "console polling", retry: ", retrying with backoff", log: logger}
+		pushing := healthLog{what: "metrics push", retry: ", retrying with backoff", log: logger}
+		quotas := healthLog{what: "quotas fetch", log: logger}
 		for ctx.Err() == nil {
-			fetched, err := c.poll(ctx, &pushing)
+			start := time.Now()
+			fetched, err := c.poll(ctx, &pushing, &quotas)
 			if ctx.Err() != nil {
 				break
 			}
@@ -468,6 +478,9 @@ func (c ConnectorManagerClient) tasks(ctx context.Context) (tasks <-chan Task) {
 			if !handOver(ctx, tasksC, fetched) {
 				break
 			}
+			if pause := pollFloor - time.Since(start); pause > 0 && !sleepCtx(ctx, pause) {
+				break
+			}
 		}
 		logger.Warn("context done", "reason", ctx.Err())
 	}(ctx, tasksC)
@@ -476,10 +489,11 @@ func (c ConnectorManagerClient) tasks(ctx context.Context) (tasks <-chan Task) {
 }
 
 // poll pushes the metrics, then fetches the tasks. A refused key skips the
-// fetch, which the console would refuse as well.
-func (c ConnectorManagerClient) poll(ctx context.Context, pushing *healthLog) (tasks []Task, err error) {
-	if err = c.metricsCollector.GetAndStoreQuotas(ctx); err != nil {
-		logger.Error("GetAndStoreQuotas error", slog.String("error", err.Error()))
+// fetch, which the console would refuse as well. A failure to fetch the quotas
+// is reported to quotas and does not fail the round.
+func (c ConnectorManagerClient) poll(ctx context.Context, pushing, quotas *healthLog) (tasks []Task, err error) {
+	if err = c.metricsCollector.GetAndStoreQuotas(ctx); ctx.Err() == nil {
+		quotas.report(err)
 	}
 	m := c.metricsCollector.GetAndReset()
 	err = c.pushMetrics(ctx, m)
@@ -548,15 +562,35 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// healthLog logs the failures of a repeated exchange with the console at
-// ERROR only when its state changes (from working to failing, or to another
-// kind of failure) and at INFO when it works again, so that a console down or
-// a revoked key does not flood the log with one ERROR per attempt. Not safe
-// for concurrent use.
+// healthLog logs the failures of a repeated exchange at ERROR only when its
+// state changes (from working to failing, or to another kind of failure) and
+// at INFO when it works again, so that a console down or a revoked key does
+// not flood the log with one ERROR per attempt. Not safe for concurrent use.
 type healthLog struct {
-	what string
-	kind string
-	log  *slog.Logger
+	what  string
+	retry string
+	kind  string
+	log   *slog.Logger
+}
+
+// lazyError defers the cut of the error text until the record is handled, so a
+// disabled DEBUG level costs nothing.
+type lazyError struct{ err error }
+
+func (l lazyError) LogValue() slog.Value { return slog.StringValue(loggedError(l.err)) }
+
+// loggedError returns the text of err cut to maxErrorBody bytes on a rune
+// boundary: it may carry a body written by a remote peer.
+func loggedError(err error) string {
+	msg := err.Error()
+	if len(msg) <= maxErrorBody {
+		return msg
+	}
+	cut := maxErrorBody
+	for cut > 0 && !utf8.RuneStart(msg[cut]) {
+		cut--
+	}
+	return msg[:cut]
 }
 
 func (h *healthLog) report(err error) {
@@ -569,17 +603,18 @@ func (h *healthLog) report(err error) {
 	}
 	kind := errorKind(err)
 	if kind == h.kind {
-		h.log.Debug(h.what+" still failing", slog.String("kind", kind), slog.String("error", err.Error()))
+		h.log.Debug(h.what+" still failing", slog.String("kind", kind), slog.Any("error", lazyError{err}))
 		return
 	}
 	h.kind = kind
-	h.log.Error(h.what+" failed, retrying with backoff", slog.String("kind", kind), slog.String("error", err.Error()))
+	h.log.Error(h.what+" failed"+h.retry, slog.String("kind", kind), slog.String("error", loggedError(err)))
 }
 
 // errorKind classifies err coarsely enough that a repeated failure keeps the
 // same kind.
 func errorKind(err error) string {
 	var httpErr HTTPError
+	var gErr gdetect.HTTPError
 	var netErr net.Error
 	switch {
 	case errors.Is(err, ErrRevokedAPIKey):
@@ -590,6 +625,8 @@ func errorKind(err error) string {
 		return "unauthorized"
 	case errors.As(err, &httpErr):
 		return fmt.Sprintf("http status %d", httpErr.StatusCode)
+	case errors.As(err, &gErr):
+		return fmt.Sprintf("http status %d", gErr.Code)
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
 		return "timeout"
 	default:
@@ -690,11 +727,10 @@ const (
 	maxErrorBody    = 1 << 10
 )
 
+// errorBody returns a copy of at most maxErrorBody bytes of body, so that an
+// error kept by a caller does not hold the read buffer of the answer.
 func errorBody(body []byte) []byte {
-	if len(body) <= maxErrorBody {
-		return body
-	}
-	return body[:maxErrorBody]
+	return bytes.Clone(body[:min(len(body), maxErrorBody)])
 }
 
 // retryDo retries a GET answered by a 502 or not answered, for up to 3 s. Other
