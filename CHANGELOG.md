@@ -10,6 +10,10 @@
 * `qualification` event (`events.QualificationEvent`) with categories, confidence, proposed actions and executions; `Handler.NotifyQualification`
 * Config fields of type `float64` are exposed as `number`
 * Levia: false positive candidate search (`false_positives`, same fields as `false_negatives`, default scores 1000 to 10000, disabled) and qualification trigger `fp_search`
+* GLIMPS Malware connector type (`gmalware`): `GMalwareConfig`, a list of instances (`instances`: name, expert URL, service account, false negative and false positive searches with optional `tags` / `exclude_tags`), descriptor, docker compose, logo; a list of instances sent replaces the stored one, passwords left empty are kept
+* `candidate` event (`events.CandidateEvent`, `Handler.NotifyCandidate`): an analysis found by a candidate search of the GLIMPS Malware connector
+* `instance` of a qualification (`QualificationEvent.Instance`) and in the qualify task (`QualifyActionContent.Instance`, with an optional `InitialVerdict`)
+* List fields whose element type implements `ItemDefaulter` give its defaults to the console; configs implementing `ConfigChecker` get extra checks on validation
 
 ### Changed
 

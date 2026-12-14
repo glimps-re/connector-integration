@@ -34,6 +34,7 @@ const (
 	HostKey       = "host"
 	LeviaKey      = "levia"
 	GESKey        = "ges"
+	GMalwareKey   = "gmalware"
 
 	connectorsFolderName = "connectors"
 	helmFolderName       = "helm"
@@ -145,6 +146,12 @@ type ConfigField struct {
 	Enum           []string          `json:"enum,omitempty" desc:"enumeration possible values."`
 }
 
+// ItemDefaulter is implemented by the element types of a list field that have default values: the console
+// prefills the item it adds with them.
+type ItemDefaulter interface {
+	DefaultItem() any
+}
+
 type ConfigFieldType string
 
 const (
@@ -159,7 +166,7 @@ const (
 // These configs should contain directly a list of fields (no nested struct) whose name
 // are explicit enough (because their name are currently used as displayed name by the frontend).
 type ConnectorConfig interface {
-	DummyConfig | M365Config | ICAPConfig | SharepointConfig | HostConfig | LeviaConfig | GESConfig
+	DummyConfig | M365Config | ICAPConfig | SharepointConfig | HostConfig | LeviaConfig | GESConfig | GMalwareConfig
 }
 
 // Connector *Config must satisfy this interface if it needs to lint some secrets
@@ -524,9 +531,13 @@ func getConfigFields(config any) (configFields []ConfigField, err error) {
 				fieldType = StringArray
 			case reflect.Struct:
 				fieldType = ObjectArray
-				// create a zero instance to extract it's subfields (to not directly pass an array)
+				// create a zero instance to extract it's subfields (to not directly pass an array); an element
+				// type with defaults gives them, as the default values of the item added in the console
 				elemType := field.Type.Elem()
 				zeroElem := reflect.New(elemType).Elem().Interface()
+				if d, ok := zeroElem.(ItemDefaulter); ok {
+					zeroElem = d.DefaultItem()
+				}
 				subConfigFields, subErr := getConfigFields(zeroElem)
 				if subErr != nil {
 					err = subErr
@@ -694,6 +705,10 @@ func InitDefault(connectorType string) (config any, err error) {
 			Backlog:      Duration(24 * time.Hour),
 			MaxPerPoll:   500,
 		}
+	case GMalwareKey:
+		config = &GMalwareConfig{
+			Instances: []GMalwareInstance{},
+		}
 	case LeviaKey:
 		config = &LeviaConfig{
 			Trigger:          "manual",
@@ -850,6 +865,27 @@ func PatchConfig(connectorType string, rawActualConfig any, rawConfig json.RawMe
 			return
 		}
 		err = BindAndValidateRaw(actualConfig, rawConfig)
+		if err != nil {
+			return
+		}
+		config = actualConfig
+	case GMalwareKey:
+		actualConfig, ok := rawActualConfig.(*GMalwareConfig)
+		if !ok {
+			err = errors.New("invalid config")
+			return
+		}
+		previous := actualConfig.passwords()
+		// a list of instances sent replaces the stored one, then the passwords left empty are restored
+		if gmalwareSendsInstances(rawConfig) {
+			actualConfig.Instances = nil
+		}
+		if err = json.Unmarshal(rawConfig, actualConfig); err != nil {
+			err = newValidationError(err)
+			return
+		}
+		actualConfig.keepPasswords(previous)
+		err = validateModel(actualConfig)
 		if err != nil {
 			return
 		}

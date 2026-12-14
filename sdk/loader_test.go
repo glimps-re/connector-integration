@@ -23,6 +23,7 @@ func TestNewConnectorsTypesLoader(t *testing.T) {
 				HostKey:       true,
 				LeviaKey:      true,
 				GESKey:        true,
+				GMalwareKey:   true,
 			},
 		},
 	}

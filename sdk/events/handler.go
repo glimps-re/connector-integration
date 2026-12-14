@@ -18,7 +18,7 @@ type EventHandler interface {
 var _ EventHandler = &Handler{}
 
 type Event interface {
-	MitigationEvent | TaskEvent | LogEvent | ErrorEvent | ResolutionEvent | QualificationEvent | ChatEvent | ToolsCheckEvent | SkillsEvent
+	MitigationEvent | TaskEvent | LogEvent | ErrorEvent | ResolutionEvent | QualificationEvent | ChatEvent | ToolsCheckEvent | SkillsEvent | CandidateEvent
 }
 
 type EventType string
@@ -34,10 +34,12 @@ const (
 	Chat          EventType = "chat"
 	ToolsCheck    EventType = "tools_check"
 	Skills        EventType = "skills"
+	// sent by the GLIMPS Malware connector
+	Candidate EventType = "candidate"
 )
 
 func (EventType) Values() []EventType {
-	return []EventType{TaskAck, Mitigation, Log, Error, Resolution, Qualification, Chat, ToolsCheck, Skills}
+	return []EventType{TaskAck, Mitigation, Log, Error, Resolution, Qualification, Chat, ToolsCheck, Skills, Candidate}
 }
 
 // EventTypeTag is the validator tag validating an EventType.

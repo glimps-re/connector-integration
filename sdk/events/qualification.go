@@ -32,6 +32,7 @@ type QualificationEvent struct {
 	ElementID         string               `json:"element_id"`
 	SHA256            string               `json:"sha256" validate:"required_without=ElementID" desc:"sha256 of the file carrying the verdict; empty for an email (the element id identifies it)"`
 	SID               string               `json:"sid,omitempty" desc:"GLIMPS Malware analysis id"`
+	Instance          string               `json:"instance,omitempty" validate:"max=32" desc:"GLIMPS Malware instance of the analysis (name in the config of the GLIMPS Malware connector); empty before the connector, or for an element of another connector"`
 	Filename          string               `json:"filename,omitempty"`
 	Trigger           QualificationTrigger `json:"trigger" validate:"required,qualification_trigger"`
 	InitialVerdict    InitialVerdict       `json:"initial_verdict"`
@@ -245,9 +246,9 @@ const (
 	TriggerManual QualificationTrigger = "manual"
 	// the manager pushed the qualify task on a mitigation received (autonomous trigger)
 	TriggerAutonomous QualificationTrigger = "autonomous"
-	// the agent found the analysis itself while searching false negative candidates (no mitigation behind)
+	// a false negative candidate found by a candidate search in GLIMPS Malware (no mitigation behind)
 	TriggerFNSearch QualificationTrigger = "fn_search"
-	// the agent found the analysis itself while searching false positive candidates (no mitigation behind)
+	// a false positive candidate found by a candidate search in GLIMPS Malware (no mitigation behind)
 	TriggerFPSearch QualificationTrigger = "fp_search"
 )
 

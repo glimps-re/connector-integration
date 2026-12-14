@@ -358,6 +358,8 @@ func (c ConnectorManagerClient) Notify(ctx context.Context, event any) (err erro
 		reqBody.EventType = events.ToolsCheck
 	case events.SkillsEvent:
 		reqBody.EventType = events.Skills
+	case events.CandidateEvent:
+		reqBody.EventType = events.Candidate
 	default:
 		err = errors.New("invalid type")
 		return

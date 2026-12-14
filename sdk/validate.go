@@ -17,7 +17,7 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-var validConnectorTypes = []string{DummyKey, M365Key, ICAPKey, SharepointKey, HostKey, LeviaKey, GESKey}
+var validConnectorTypes = []string{DummyKey, M365Key, ICAPKey, SharepointKey, HostKey, LeviaKey, GESKey, GMalwareKey}
 
 // ConnectorKindTag is the validator tag validating a ConnectorKind.
 const ConnectorKindTag = "connector_kind"
@@ -153,12 +153,26 @@ func BindAndValidateRaw(model any, raw []byte) (err error) {
 	if err != nil {
 		return newValidationError(err)
 	}
+	return validateModel(model)
+}
+
+// ConfigChecker is implemented by the configs with rules the validator tags cannot express.
+type ConfigChecker interface {
+	CheckConfig() error
+}
+
+func validateModel(model any) (err error) {
 	v, err := DefaultValidator()
 	if err != nil {
 		return newValidationError(err)
 	}
 	if err := v.Validate(model); err != nil {
 		return newValidationError(err)
+	}
+	if c, ok := model.(ConfigChecker); ok {
+		if err := c.CheckConfig(); err != nil {
+			return newValidationError(err)
+		}
 	}
 	return
 }

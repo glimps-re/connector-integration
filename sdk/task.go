@@ -69,6 +69,8 @@ type QualifyActionContent struct {
 	MitigationAction  events.MitigationAction     `json:"mitigation_action" validate:"omitempty,mitigation_action"`
 	SHA256            string                      `json:"sha256" validate:"required_unless=InfoType email" desc:"sha256 of the file carrying the verdict; empty for an email mitigation"`
 	SID               string                      `json:"sid,omitempty" desc:"optional, GLIMPS Malware analysis id when known"`
+	Instance          string                      `json:"instance,omitempty" desc:"optional, GLIMPS Malware instance of the analysis (candidate of a GLIMPS Malware connector)"`
+	InitialVerdict    *events.InitialVerdict      `json:"initial_verdict,omitempty" desc:"optional, GLIMPS Malware verdict to start from (candidate); absent: malicious, as for a mitigation"`
 	GMalwareURLs      []string                    `json:"gmalware_urls,omitempty"`
 	Malwares          []string                    `json:"malwares,omitempty"`
 	Filename          string                      `json:"filename,omitempty"`
