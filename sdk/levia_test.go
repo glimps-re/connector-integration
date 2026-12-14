@@ -56,8 +56,21 @@ func TestLeviaConnectorType(t *testing.T) {
 	for _, f := range tools["gmalware"].Properties {
 		gmalware[f.Key] = f
 	}
-	if f := gmalware["password"]; !f.Password || !f.Required {
-		t.Errorf("tools.gmalware.password = %+v, want password and required", f)
+	if f := gmalware["token"]; !f.Password || f.Required {
+		t.Errorf("tools.gmalware.token = %+v, want an optional password field", f)
+	}
+	if _, ok := gmalware["connector_url"]; !ok {
+		t.Error("tools.gmalware.connector_url missing from the schema")
+	}
+	for _, gone := range []string{"expert_url", "username", "password"} {
+		if _, ok := gmalware[gone]; ok {
+			t.Errorf("tools.gmalware.%s still in the schema: the GLIMPS Malware connector holds the accounts", gone)
+		}
+	}
+	for _, gone := range []string{"false_negatives", "false_positives"} {
+		if _, ok := fields[gone]; ok {
+			t.Errorf("%s still in the Levia schema: the searches moved to the GLIMPS Malware connector", gone)
+		}
 	}
 	if f := fields["trigger"]; len(f.Enum) != 3 {
 		t.Errorf("trigger enum = %v, want manual autonomous both", f.Enum)
@@ -88,7 +101,7 @@ func TestLeviaConnectorType(t *testing.T) {
 }
 
 func TestLeviaConfig(t *testing.T) {
-	valid := `{"tools":{"gmalware":{"expert_url":"https://gmalware.example","username":"svc-levia","password":"secret"},"scriptlab":{"multiscripts":{"enabled":true,"url":"https://ms.example/v1/chat/completions","token":"ms-token"}}},"llm":{"provider":"gateway","gateway_url":"https://openrouter.ai/api","gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt":{"url":"https://kitt.glimps.lan","api_key":"kitt-key"}}}`
+	valid := `{"tools":{"gmalware":{"connector_url":"http://gmalware:8000","token":"secret"},"scriptlab":{"multiscripts":{"enabled":true,"url":"https://ms.example/v1/chat/completions","token":"ms-token"}}},"llm":{"provider":"gateway","gateway_url":"https://openrouter.ai/api","gateway_key":"sk-virtual","anthropic_api_key":"sk-ant","claude_oauth_token":"oauth","kitt":{"url":"https://kitt.glimps.lan","api_key":"kitt-key"}}}`
 	t.Run("defaults are valid once the account is set", func(t *testing.T) {
 		config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(valid))
 		if err != nil {
@@ -98,21 +111,21 @@ func TestLeviaConfig(t *testing.T) {
 		if !ok {
 			t.Fatal("Strip() must return a LeviaConfig")
 		}
-		if stripped.Tools.GMalware.Password != "" || stripped.LLM.GatewayKey != "" || stripped.LLM.AnthropicAPIKey != "" || stripped.LLM.ClaudeOAuthToken != "" || stripped.LLM.Kitt.APIKey != "" || stripped.Tools.ArtifactLab.Multiscripts.Token != "" {
+		if stripped.Tools.GMalware.Token != "" || stripped.LLM.GatewayKey != "" || stripped.LLM.AnthropicAPIKey != "" || stripped.LLM.ClaudeOAuthToken != "" || stripped.LLM.Kitt.APIKey != "" || stripped.Tools.ArtifactLab.Multiscripts.Token != "" {
 			t.Errorf("Strip() kept a secret: %+v", stripped)
 		}
-		if p, _ := config.(*LeviaConfig); p.Tools.GMalware.Password != "secret" || p.Tools.ArtifactLab.Multiscripts.Token != "ms-token" {
+		if p, _ := config.(*LeviaConfig); p.Tools.GMalware.Token != "secret" || p.Tools.ArtifactLab.Multiscripts.Token != "ms-token" {
 			t.Error("Strip() must not modify the original config")
 		}
 	})
 	t.Run("unknown provider", func(t *testing.T) {
-		raw := `{"tools":{"gmalware":{"expert_url":"https://g.example","username":"u","password":"p"}},"llm":{"provider":"openai"}}`
+		raw := `{"tools":{"gmalware":{"connector_url":"http://gmalware:8000","token":"secret"}},"llm":{"provider":"openai"}}`
 		if _, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw)); err == nil {
 			t.Error("BindAndValidateConfig(provider openai) want error")
 		}
 	})
-	t.Run("missing account", func(t *testing.T) {
-		if _, err := BindAndValidateConfig(LeviaKey, json.RawMessage(`{"tools":{"gmalware":{"expert_url":"https://gmalware.example"}}}`)); err == nil {
+	t.Run("invalid connector address", func(t *testing.T) {
+		if _, err := BindAndValidateConfig(LeviaKey, json.RawMessage(`{"tools":{"gmalware":{"connector_url":"gmalware"}}}`)); err == nil {
 			t.Error("BindAndValidateConfig() want error")
 		}
 	})
@@ -269,7 +282,7 @@ func TestQualificationEventValidation(t *testing.T) {
 }
 
 func TestLeviaConfig_CustomMCPSecrets(t *testing.T) {
-	raw := `{"tools":{"gmalware":{"expert_url":"https://gmalware.example","username":"svc","password":"secret"},
+	raw := `{"tools":{"gmalware":{"connector_url":"http://gmalware:8000","token":"secret"},
 		"mcp_servers":[{"name":"cmdb","url":"https://cmdb.example/mcp","auth_value":"Bearer t1","autonomous_tools":["host_owner"]},
 		{"name":"edr","url":"https://edr.example/mcp","auth_value":"Bearer t2"}]}}`
 	config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw))
@@ -300,7 +313,7 @@ func TestLeviaConfig_CustomMCPSecrets(t *testing.T) {
 
 	// an update that does not send the list keeps it
 	kept, err := PatchConfig(LeviaKey, patched, json.RawMessage(`{"debug":true}`))
-	if err != nil || len(kept.(*LeviaConfig).Tools.MCPServers) != 2 || kept.(*LeviaConfig).Tools.GMalware.Password != "secret" {
+	if err != nil || len(kept.(*LeviaConfig).Tools.MCPServers) != 2 || kept.(*LeviaConfig).Tools.GMalware.Token != "secret" {
 		t.Errorf("list lost by an unrelated update: %+v, %v", kept, err)
 	}
 }
@@ -351,7 +364,7 @@ func TestEmailQualificationWithoutSHA256(t *testing.T) {
 }
 
 func TestLeviaConfig_CustomMCPTransport(t *testing.T) {
-	account := `"gmalware":{"expert_url":"https://gmalware.example","username":"svc","password":"secret"}`
+	account := `"gmalware":{"connector_url":"http://gmalware:8000","token":"secret"}`
 	for transport, ok := range map[string]bool{``: true, `"transport":"http",`: true, `"transport":"sse",`: true, `"transport":"stdio",`: false} {
 		raw := `{"tools":{` + account + `,"mcp_servers":[{"name":"misp",` + transport + `"url":"http://misp.example/sse"}]}}`
 		_, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw))
@@ -373,8 +386,9 @@ func TestLeviaConfig_LegacyToolsMigrated(t *testing.T) {
 		t.Fatalf("BindAndValidateConfig(v0.4 config) error = %v", err)
 	}
 	tools := config.(*LeviaConfig).Tools
-	if tools.GMalware != (LeviaGMalwareTool{ExpertURL: "https://gmalware.example", Username: "svc", Password: "secret", NoCertCheck: true}) {
-		t.Errorf("tools.gmalware = %+v", tools.GMalware)
+	// the GLIMPS Malware account of v0.4 is dropped: the GLIMPS Malware connector holds the accounts
+	if tools.GMalware != (LeviaGMalwareTool{}) {
+		t.Errorf("tools.gmalware = %+v, want empty", tools.GMalware)
 	}
 	if tools.GES.Password != "g" || !tools.ExternalSearch.Enabled || tools.ExternalSearch.MaxQueries != 5 {
 		t.Errorf("tools.ges = %+v, tools.open_search = %+v", tools.GES, tools.ExternalSearch)
@@ -466,7 +480,7 @@ func TestSkillsEventValidation(t *testing.T) {
 }
 
 func TestLeviaLLMMigration(t *testing.T) {
-	account := `"tools":{"gmalware":{"expert_url":"https://g.example","username":"u","password":"p"}}`
+	account := `"tools":{"gmalware":{"connector_url":"http://gmalware:8000","token":"secret"}}`
 	tests := []struct {
 		name, raw, provider string
 		check               func(LeviaLLMConfig) bool
@@ -511,7 +525,7 @@ func TestLeviaConfig_MultiscriptsMovedIntoArtifactLab(t *testing.T) {
 }
 
 func TestLeviaConfig_OpenCTI(t *testing.T) {
-	gm := `"gmalware":{"expert_url":"https://g.example","username":"u","password":"p"}`
+	gm := `"gmalware":{"connector_url":"http://gmalware:8000","token":"secret"}`
 	raw := `{"tools":{` + gm + `,"opencti":{"url":"https://cti.example","public_url":"http://localhost:8080","token":"cti-token"}}}`
 	config, err := BindAndValidateConfig(LeviaKey, json.RawMessage(raw))
 	if err != nil {

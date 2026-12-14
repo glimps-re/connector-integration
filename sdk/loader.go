@@ -748,22 +748,6 @@ func InitDefault(connectorType string) (config any, err error) {
 				Delay:      Duration(time.Hour),
 				MaxRetries: 3,
 			},
-			FalseNegatives: LeviaCandidateSearchConfig{
-				ScoreMin:      0,
-				ScoreMax:      499,
-				Period:        Duration(24 * time.Hour),
-				Frequency:     Duration(time.Hour),
-				Submitters:    []string{},
-				MaxCandidates: 20,
-			},
-			FalsePositives: LeviaCandidateSearchConfig{
-				ScoreMin:      1000,
-				ScoreMax:      10000,
-				Period:        Duration(24 * time.Hour),
-				Frequency:     Duration(time.Hour),
-				Submitters:    []string{},
-				MaxCandidates: 20,
-			},
 			LLM: LeviaLLMConfig{Provider: LeviaLLMAnthropic},
 			Models: LeviaModelsConfig{
 				Extraction:    "claude-haiku",
@@ -875,7 +859,7 @@ func PatchConfig(connectorType string, rawActualConfig any, rawConfig json.RawMe
 			err = errors.New("invalid config")
 			return
 		}
-		previous := actualConfig.passwords()
+		previous, previousToken := actualConfig.passwords(), actualConfig.MCPToken
 		// a list of instances sent replaces the stored one, then the passwords left empty are restored
 		if gmalwareSendsInstances(rawConfig) {
 			actualConfig.Instances = nil
@@ -885,6 +869,9 @@ func PatchConfig(connectorType string, rawActualConfig any, rawConfig json.RawMe
 			return
 		}
 		actualConfig.keepPasswords(previous)
+		if actualConfig.MCPToken == "" {
+			actualConfig.MCPToken = previousToken
+		}
 		err = validateModel(actualConfig)
 		if err != nil {
 			return

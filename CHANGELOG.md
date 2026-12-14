@@ -17,6 +17,8 @@
 
 ### Changed
 
+* Levia reads GLIMPS Malware through the GLIMPS Malware connector: `LeviaGMalwareTool` is now `connector_url` and `token` (the `mcp_token` of `GMalwareConfig`); the GLIMPS Malware account of Levia (`expert_url`, `username`, `password`, and the v0.4 `gmalware_*` keys) is dropped
+* Levia: `false_negatives` / `false_positives` and `LeviaCandidateSearchConfig` removed, the searches run in the GLIMPS Malware connector
 * Levia: `LeviaFNSearchConfig` renamed `LeviaCandidateSearchConfig`, shared by `false_negatives` and `false_positives`
 * Task with an unknown action is acked with an error instead of silently ignored
 

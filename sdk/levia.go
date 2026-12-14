@@ -10,9 +10,9 @@ import (
 // gateway routes stay in the agent repository (prim.yaml); only the settings an
 // operator changes day to day live here.
 //
-// Levia does not embed CommonConnectorConfig: it does not submit files, and the
-// GLIMPS Malware expert API refuses "lite" submission tokens, so it authenticates
-// with a dedicated service account (Tools.GMalware).
+// Levia does not embed CommonConnectorConfig: it does not submit files, and it holds no GLIMPS Malware account:
+// it reads the analyses through the GLIMPS Malware connector (Tools.GMalware), which holds the accounts of the
+// instances and finds the false positive and false negative candidates.
 //
 // Everything Levia relies on to read or act (MCP servers and services: GLIMPS Malware, GES, open search,
 // scriptlab, MCP servers of the client) is set in one place, Tools: its URL, credentials and rights.
@@ -24,14 +24,12 @@ type LeviaConfig struct {
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger); empty: every connector"`
 
-	Actions        LeviaActionsConfig         `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
-	Deepening      LeviaDeepeningConfig       `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
-	Rules          LeviaRulesConfig           `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
-	RetryFailed    LeviaRetryFailedConfig     `json:"retry_failed" yaml:"retry_failed" mapstructure:"retry_failed" desc:"Automatic requalification of the qualifications in error, after a delay"`
-	FalseNegatives LeviaCandidateSearchConfig `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates: clean or suspicious analyses (e.g. scores 0 to 999) that Levia qualifies on its own"`
-	FalsePositives LeviaCandidateSearchConfig `json:"false_positives" yaml:"false_positives" mapstructure:"false_positives" desc:"Search of false positive candidates: malicious analyses (e.g. scores 1000 and above) that Levia qualifies on its own"`
-	Models         LeviaModelsConfig          `json:"models" yaml:"models" mapstructure:"models" desc:"Model of each step. Providers anthropic and claude_subscription: claude-haiku, claude-sonnet, claude-opus. Provider gateway: the names of the gateway (e.g. anthropic/claude-sonnet-5.5 on OpenRouter). kitt: kitt-haiku, kitt-sonnet, kitt-opus or kitt/<model>"`
-	Budgets        LeviaBudgetsConfig         `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
+	Actions     LeviaActionsConfig     `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
+	Deepening   LeviaDeepeningConfig   `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
+	Rules       LeviaRulesConfig       `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
+	RetryFailed LeviaRetryFailedConfig `json:"retry_failed" yaml:"retry_failed" mapstructure:"retry_failed" desc:"Automatic requalification of the qualifications in error, after a delay"`
+	Models      LeviaModelsConfig      `json:"models" yaml:"models" mapstructure:"models" desc:"Model of each step. Providers anthropic and claude_subscription: claude-haiku, claude-sonnet, claude-opus. Provider gateway: the names of the gateway (e.g. anthropic/claude-sonnet-5.5 on OpenRouter). kitt: kitt-haiku, kitt-sonnet, kitt-opus or kitt/<model>"`
+	Budgets     LeviaBudgetsConfig     `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
 	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" desc:"Number of qualifications processed in parallel (applied without restart; a removed worker ends its current qualification first)"`
 	Debug   bool `json:"debug" yaml:"debug" mapstructure:"debug" desc:"Enable debug log"`
@@ -70,7 +68,7 @@ type LeviaKittConfig struct {
 // LeviaToolsConfig gathers the tools of Levia. The built-in ones keep their rules in the agent (GLIMPS Malware
 // read-only, email body on approval); MCP servers of the client get rights per tool.
 type LeviaToolsConfig struct {
-	GMalware LeviaGMalwareTool `json:"gmalware" yaml:"gmalware" mapstructure:"gmalware" desc:"GLIMPS Malware, read through the GMalware MCP server embedded in Levia (read-only: nothing is submitted nor downloaded)"`
+	GMalware LeviaGMalwareTool `json:"gmalware" yaml:"gmalware" mapstructure:"gmalware" desc:"GLIMPS Malware, read through the GLIMPS Malware connector, which holds the accounts of the instances (read-only: nothing is submitted nor downloaded by Levia)"`
 	GES      LeviaGESConfig    `json:"ges" yaml:"ges" mapstructure:"ges" desc:"Read access to GES (GLIMPS Email Security), to qualify the email mitigations of a GES connector"`
 	// Go field names are the titles shown by the console: ExternalSearch and ArtifactLab, keys unchanged.
 	ExternalSearch LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"External search on the web of hashes, IOCs and strings (mcp-opensearch service), with rights per kind of query"`
@@ -79,13 +77,13 @@ type LeviaToolsConfig struct {
 	MCPServers     []LeviaMCPServer      `json:"mcp_servers" yaml:"mcp_servers" mapstructure:"mcp_servers" validate:"dive" desc:"MCP servers of the client (CMDB, EDR, SIEM, internal IOC base, sample warehouse) Levia may query; a tool not listed is refused"`
 }
 
-// LeviaGMalwareTool is the GLIMPS Malware account of Levia. The expert API refuses submission tokens: a
-// dedicated service account is required.
+// LeviaGMalwareTool locates the GLIMPS Malware connector Levia reads the instances through: their GMalware MCP
+// servers, the list of the instances and the temporary tokens of the sample downloads. The connector holds the
+// accounts; Levia holds only the secret of the connector.
 type LeviaGMalwareTool struct {
-	ExpertURL   string `json:"expert_url" yaml:"expert_url" mapstructure:"expert_url" validate:"required,url" desc:"GLIMPS Malware expert API URL (e.g. https://<instance>/api/expert)"`
-	Username    string `json:"username" yaml:"username" mapstructure:"username" validate:"required" desc:"GLIMPS Malware service account dedicated to Levia (submission tokens are refused by the expert API)"`
-	Password    string `json:"password,omitempty" yaml:"password" mapstructure:"password" password:"true" validate:"required" desc:"Password of the GLIMPS Malware service account"`
-	NoCertCheck bool   `json:"no_cert_check" yaml:"no_cert_check" mapstructure:"no_cert_check" desc:"Disable certificate check for GLIMPS Malware"`
+	ConnectorURL string `json:"connector_url" yaml:"connector_url" mapstructure:"connector_url" validate:"omitempty,url" desc:"Address of the GLIMPS Malware connector as Levia reaches it (e.g. http://gmalware:8000); empty: Levia cannot read GLIMPS Malware"`
+	Token        string `json:"token,omitempty" yaml:"token" mapstructure:"token" password:"true" desc:"Secret of the GLIMPS Malware connector (its MCP token, set in its configuration)"`
+	NoCertCheck  bool   `json:"no_cert_check" yaml:"no_cert_check" mapstructure:"no_cert_check" desc:"Disable certificate check for the connector (https address)"`
 }
 
 // LeviaMultiscriptsConfig reaches multiscripts, the script analysis agent of GLIMPS (chat completions endpoint).
@@ -174,20 +172,6 @@ type LeviaRulesConfig struct {
 	TNIgnoreScoreMax int `json:"tn_ignore_score_max" yaml:"tn_ignore_score_max" mapstructure:"tn_ignore_score_max" validate:"min=0,max=10000" desc:"GLIMPS Malware score at or below which a clean verdict is kept without the agent (TN ignored)"`
 }
 
-// LeviaCandidateSearchConfig is a periodic search of GLIMPS Malware analyses whose score lies in a range, queued
-// for qualification by Levia: false negative candidates (low scores) or false positive candidates (high scores).
-type LeviaCandidateSearchConfig struct {
-	Enabled  bool `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Periodically search GLIMPS Malware for candidates in the score range"`
-	ScoreMin int  `json:"score_min" yaml:"score_min" mapstructure:"score_min" validate:"min=-2000,max=10000" desc:"Lowest score of a candidate analysis"`
-	ScoreMax int  `json:"score_max" yaml:"score_max" mapstructure:"score_max" validate:"min=-2000,max=10000,gtefield=ScoreMin" desc:"Highest score of a candidate analysis"`
-	// Period bounds: 1h (3600000000000 ns) to 30 days (2592000000000000 ns)
-	Period Duration `json:"period" yaml:"period" mapstructure:"period" validate:"min=3600000000000,max=2592000000000000" desc:"How far back to search, from 1h to 720h (e.g. '24h')"`
-	// Frequency bounds: 1m (60000000000 ns) to 24h (86400000000000 ns)
-	Frequency     Duration `json:"frequency" yaml:"frequency" mapstructure:"frequency" validate:"min=60000000000,max=86400000000000" desc:"Interval between two searches, from 1m to 24h (e.g. '1h'); applied from the next search"`
-	Submitters    []string `json:"submitters" yaml:"submitters" mapstructure:"submitters" desc:"GLIMPS Malware submitters to watch (one submission token per managed connector); empty: every analysis the Levia account can see"`
-	MaxCandidates int      `json:"max_candidates" yaml:"max_candidates" mapstructure:"max_candidates" validate:"min=1,max=200" desc:"Maximum number of candidates queued by one search"`
-}
-
 // LeviaRetryFailedConfig requalifies the qualifications in error (LLM or GLIMPS Malware unreachable, budget,
 // credentials fixed since) once the delay has passed since their failure, a bounded number of times.
 type LeviaRetryFailedConfig struct {
@@ -232,7 +216,7 @@ func (c *LeviaConfig) mcpSecrets() map[string]string {
 
 func (c *LeviaConfig) Strip() any {
 	cc := *c
-	cc.Tools.GMalware.Password = ""
+	cc.Tools.GMalware.Token = ""
 	cc.LLM.GatewayKey = ""
 	cc.LLM.AnthropicAPIKey = ""
 	cc.LLM.ClaudeOAuthToken = ""
@@ -250,14 +234,11 @@ func (c *LeviaConfig) Strip() any {
 
 // leviaLegacyTools are the places of the tools before the Tools section (v0.4): a config stored or sent in that
 // format is moved into Tools when it is read, and written back in the new format at the next save.
+// The GLIMPS Malware account of v0.4 (gmalware_*) is dropped: the GLIMPS Malware connector holds the accounts.
 type leviaLegacyTools struct {
-	GMalwareExpertURL   *string         `json:"gmalware_expert_url"`
-	GMalwareUsername    *string         `json:"gmalware_username"`
-	GMalwarePassword    *string         `json:"gmalware_password"`
-	GMalwareNoCertCheck *bool           `json:"gmalware_no_cert_check"`
-	GES                 json.RawMessage `json:"ges"`
-	OpenSearch          json.RawMessage `json:"open_search"`
-	CustomMCPServers    json.RawMessage `json:"custom_mcp_servers"`
+	GES              json.RawMessage `json:"ges"`
+	OpenSearch       json.RawMessage `json:"open_search"`
+	CustomMCPServers json.RawMessage `json:"custom_mcp_servers"`
 }
 
 // leviaLegacyLLM are the places of the LLM settings before the LLM section (v0.5): moved into LLM when read, with
@@ -339,18 +320,6 @@ func (c *LeviaConfig) UnmarshalJSON(data []byte) error {
 	var legacy leviaLegacyTools
 	if err := json.Unmarshal(data, &legacy); err != nil {
 		return err
-	}
-	if legacy.GMalwareExpertURL != nil {
-		c.Tools.GMalware.ExpertURL = *legacy.GMalwareExpertURL
-	}
-	if legacy.GMalwareUsername != nil {
-		c.Tools.GMalware.Username = *legacy.GMalwareUsername
-	}
-	if legacy.GMalwarePassword != nil {
-		c.Tools.GMalware.Password = *legacy.GMalwarePassword
-	}
-	if legacy.GMalwareNoCertCheck != nil {
-		c.Tools.GMalware.NoCertCheck = *legacy.GMalwareNoCertCheck
 	}
 	if len(legacy.GES) > 0 {
 		if err := json.Unmarshal(legacy.GES, &c.Tools.GES); err != nil {
