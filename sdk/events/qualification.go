@@ -247,10 +247,12 @@ const (
 	TriggerAutonomous QualificationTrigger = "autonomous"
 	// the agent found the analysis itself while searching false negative candidates (no mitigation behind)
 	TriggerFNSearch QualificationTrigger = "fn_search"
+	// the agent found the analysis itself while searching false positive candidates (no mitigation behind)
+	TriggerFPSearch QualificationTrigger = "fp_search"
 )
 
 func (QualificationTrigger) Values() []QualificationTrigger {
-	return []QualificationTrigger{TriggerManual, TriggerAutonomous, TriggerFNSearch}
+	return []QualificationTrigger{TriggerManual, TriggerAutonomous, TriggerFNSearch, TriggerFPSearch}
 }
 
 // QualificationTriggerTag is the validator tag validating a QualificationTrigger.

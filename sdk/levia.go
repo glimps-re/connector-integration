@@ -24,13 +24,14 @@ type LeviaConfig struct {
 	Trigger          string   `json:"trigger" yaml:"trigger" mapstructure:"trigger" validate:"required,oneof=manual autonomous both" desc:"Who launches a qualification: an analyst (manual), Levia itself (autonomous) or both"`
 	SourceConnectors []string `json:"source_connectors" yaml:"source_connectors" mapstructure:"source_connectors" desc:"IDs of the connectors whose mitigations are qualified automatically (autonomous trigger); empty: every connector"`
 
-	Actions        LeviaActionsConfig     `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
-	Deepening      LeviaDeepeningConfig   `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
-	Rules          LeviaRulesConfig       `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
-	RetryFailed    LeviaRetryFailedConfig `json:"retry_failed" yaml:"retry_failed" mapstructure:"retry_failed" desc:"Automatic requalification of the qualifications in error, after a delay"`
-	FalseNegatives LeviaFNSearchConfig    `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates among clean or low-score analyses"`
-	Models         LeviaModelsConfig      `json:"models" yaml:"models" mapstructure:"models" desc:"Model of each step. Providers anthropic and claude_subscription: claude-haiku, claude-sonnet, claude-opus. Provider gateway: the names of the gateway (e.g. anthropic/claude-sonnet-5.5 on OpenRouter). kitt: kitt-haiku, kitt-sonnet, kitt-opus or kitt/<model>"`
-	Budgets        LeviaBudgetsConfig     `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
+	Actions        LeviaActionsConfig         `json:"actions" yaml:"actions" mapstructure:"actions" desc:"Who decides the actions proposed for each category"`
+	Deepening      LeviaDeepeningConfig       `json:"deepening" yaml:"deepening" mapstructure:"deepening" desc:"Whether Levia runs its deepening proposals itself until it is confident enough to close the case"`
+	Rules          LeviaRulesConfig           `json:"rules" yaml:"rules" mapstructure:"rules" desc:"Thresholds of the rule-based triage, applied before the agent"`
+	RetryFailed    LeviaRetryFailedConfig     `json:"retry_failed" yaml:"retry_failed" mapstructure:"retry_failed" desc:"Automatic requalification of the qualifications in error, after a delay"`
+	FalseNegatives LeviaCandidateSearchConfig `json:"false_negatives" yaml:"false_negatives" mapstructure:"false_negatives" desc:"Search of false negative candidates: clean or suspicious analyses (e.g. scores 0 to 999) that Levia qualifies on its own"`
+	FalsePositives LeviaCandidateSearchConfig `json:"false_positives" yaml:"false_positives" mapstructure:"false_positives" desc:"Search of false positive candidates: malicious analyses (e.g. scores 1000 and above) that Levia qualifies on its own"`
+	Models         LeviaModelsConfig          `json:"models" yaml:"models" mapstructure:"models" desc:"Model of each step. Providers anthropic and claude_subscription: claude-haiku, claude-sonnet, claude-opus. Provider gateway: the names of the gateway (e.g. anthropic/claude-sonnet-5.5 on OpenRouter). kitt: kitt-haiku, kitt-sonnet, kitt-opus or kitt/<model>"`
+	Budgets        LeviaBudgetsConfig         `json:"budgets" yaml:"budgets" mapstructure:"budgets" desc:"Hard limits on cost, turns and duration"`
 
 	Workers int  `json:"workers" yaml:"workers" mapstructure:"workers" validate:"min=1" desc:"Number of qualifications processed in parallel (applied without restart; a removed worker ends its current qualification first)"`
 	Debug   bool `json:"debug" yaml:"debug" mapstructure:"debug" desc:"Enable debug log"`
@@ -173,8 +174,10 @@ type LeviaRulesConfig struct {
 	TNIgnoreScoreMax int `json:"tn_ignore_score_max" yaml:"tn_ignore_score_max" mapstructure:"tn_ignore_score_max" validate:"min=0,max=10000" desc:"GLIMPS Malware score at or below which a clean verdict is kept without the agent (TN ignored)"`
 }
 
-type LeviaFNSearchConfig struct {
-	Enabled  bool `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Periodically search GLIMPS Malware for false negative candidates"`
+// LeviaCandidateSearchConfig is a periodic search of GLIMPS Malware analyses whose score lies in a range, queued
+// for qualification by Levia: false negative candidates (low scores) or false positive candidates (high scores).
+type LeviaCandidateSearchConfig struct {
+	Enabled  bool `json:"enabled" yaml:"enabled" mapstructure:"enabled" desc:"Periodically search GLIMPS Malware for candidates in the score range"`
 	ScoreMin int  `json:"score_min" yaml:"score_min" mapstructure:"score_min" validate:"min=-2000,max=10000" desc:"Lowest score of a candidate analysis"`
 	ScoreMax int  `json:"score_max" yaml:"score_max" mapstructure:"score_max" validate:"min=-2000,max=10000,gtefield=ScoreMin" desc:"Highest score of a candidate analysis"`
 	// Period bounds: 1h (3600000000000 ns) to 30 days (2592000000000000 ns)

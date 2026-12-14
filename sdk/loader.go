@@ -733,9 +733,17 @@ func InitDefault(connectorType string) (config any, err error) {
 				Delay:      Duration(time.Hour),
 				MaxRetries: 3,
 			},
-			FalseNegatives: LeviaFNSearchConfig{
+			FalseNegatives: LeviaCandidateSearchConfig{
 				ScoreMin:      0,
 				ScoreMax:      499,
+				Period:        Duration(24 * time.Hour),
+				Frequency:     Duration(time.Hour),
+				Submitters:    []string{},
+				MaxCandidates: 20,
+			},
+			FalsePositives: LeviaCandidateSearchConfig{
+				ScoreMin:      1000,
+				ScoreMax:      10000,
 				Period:        Duration(24 * time.Hour),
 				Frequency:     Duration(time.Hour),
 				Submitters:    []string{},

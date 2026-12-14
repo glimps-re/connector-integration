@@ -9,9 +9,11 @@
 * Agent task actions `qualify` (`QualifyActionContent`) and `resolve-action` (`ResolveActionContent`), dispatched to connectors implementing the optional `Agent` interface
 * `qualification` event (`events.QualificationEvent`) with categories, confidence, proposed actions and executions; `Handler.NotifyQualification`
 * Config fields of type `float64` are exposed as `number`
+* Levia: false positive candidate search (`false_positives`, same fields as `false_negatives`, default scores 1000 to 10000, disabled) and qualification trigger `fp_search`
 
 ### Changed
 
+* Levia: `LeviaFNSearchConfig` renamed `LeviaCandidateSearchConfig`, shared by `false_negatives` and `false_positives`
 * Task with an unknown action is acked with an error instead of silently ignored
 
 ## [v0.9.1]
