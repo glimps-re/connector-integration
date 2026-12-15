@@ -171,7 +171,8 @@ func validateModel(model any) (err error) {
 	}
 	if c, ok := model.(ConfigChecker); ok {
 		if err := c.CheckConfig(); err != nil {
-			return newValidationError(err)
+			// shown as is by the console (a bare error would only read "cannot bind to model")
+			return ValidationError{Details: []echo.Map{{"config": err.Error()}}}
 		}
 	}
 	return
