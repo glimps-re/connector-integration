@@ -53,12 +53,16 @@ type ConnectorManagerClientConfig struct {
 	URL      string `mapstructure:"url"`
 	APIKey   string `mapstructure:"api-key"`
 	Insecure bool   `mapstructure:"insecure"`
+	// AdvertisedURL is the address other connectors reach this one at (e.g. http://gmalware:8000 for the GLIMPS
+	// Malware connector, read by Levia); sent at registration, empty for a connector nobody calls.
+	AdvertisedURL string `mapstructure:"advertised-url"`
 }
 
 type ConnectorManagerClient struct {
 	httpClient       *http.Client
 	url              string
 	apiKey           string
+	advertisedURL    string
 	metricsCollector *metrics.MetricsCollector
 }
 
@@ -109,6 +113,7 @@ func NewHTTPError(code int, body []byte) HTTPError {
 
 type registerRequest struct {
 	Version string `json:"version"`
+	URL     string `json:"url,omitempty"`
 }
 
 func NewConnectorManagerClient(ctx context.Context, config ConnectorManagerClientConfig) (c ConnectorManagerClient) {
@@ -120,6 +125,7 @@ func NewConnectorManagerClient(ctx context.Context, config ConnectorManagerClien
 	}
 	c.url = config.URL
 	c.apiKey = config.APIKey
+	c.advertisedURL = config.AdvertisedURL
 	c.metricsCollector = &metrics.MetricsCollector{}
 	return
 }
@@ -146,6 +152,7 @@ type RegistrationInfo struct {
 func (c ConnectorManagerClient) Register(ctx context.Context, version string, info *RegistrationInfo) (err error) {
 	registerReq := registerRequest{
 		Version: version,
+		URL:     c.advertisedURL,
 	}
 	err = c.call(ctx, http.MethodPost, "register", registerReq, info)
 	if err != nil {

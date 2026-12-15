@@ -129,6 +129,9 @@ const (
 
 	ReconfigurableTag string = "reconfigurable"
 	PasswordTag       string = "password"
+	// SchemaTag set to "-" leaves a field out of the console form: the manager fills it (e.g. the secret shared
+	// by the GLIMPS Malware connector and Levia), it is still marshalled and sent to the connector.
+	SchemaTag string = "schema"
 )
 
 // Infos for the frontend
@@ -498,6 +501,9 @@ func getConfigFields(config any) (configFields []ConfigField, err error) {
 
 	for i := range configType.NumField() {
 		field := configType.Field(i)
+		if field.Tag.Get(SchemaTag) == "-" {
+			continue
+		}
 		defaultValue := configValue.Field(i).Interface()
 
 		var fieldType ConfigFieldType

@@ -68,7 +68,7 @@ type LeviaKittConfig struct {
 // LeviaToolsConfig gathers the tools of Levia. The built-in ones keep their rules in the agent (GLIMPS Malware
 // read-only, email body on approval); MCP servers of the client get rights per tool.
 type LeviaToolsConfig struct {
-	GMalware LeviaGMalwareTool `json:"gmalware" yaml:"gmalware" mapstructure:"gmalware" desc:"GLIMPS Malware, read through the GLIMPS Malware connector, which holds the accounts of the instances (read-only: nothing is submitted nor downloaded by Levia)"`
+	GMalware LeviaGMalwareTool `json:"gmalware" yaml:"gmalware" mapstructure:"gmalware" schema:"-" desc:"GLIMPS Malware, read through the GLIMPS Malware connector, which holds the accounts of the instances (read-only: nothing is submitted nor downloaded by Levia); filled by the manager from the GLIMPS Malware connector, never set in the form"`
 	GES      LeviaGESConfig    `json:"ges" yaml:"ges" mapstructure:"ges" desc:"Read access to GES (GLIMPS Email Security), to qualify the email mitigations of a GES connector"`
 	// Go field names are the titles shown by the console: ExternalSearch and ArtifactLab, keys unchanged.
 	ExternalSearch LeviaOpenSearchConfig `json:"open_search" yaml:"open_search" mapstructure:"open_search" desc:"External search on the web of hashes, IOCs and strings (mcp-opensearch service), with rights per kind of query"`
@@ -79,7 +79,8 @@ type LeviaToolsConfig struct {
 
 // LeviaGMalwareTool locates the GLIMPS Malware connector Levia reads the instances through: their GMalware MCP
 // servers, the list of the instances and the temporary tokens of the sample downloads. The connector holds the
-// accounts; Levia holds only the secret of the connector.
+// accounts; Levia holds only the secret of the connector. The manager fills it when it sends the config to Levia
+// (address the connector gave at registration, secret it generated for the connector): nothing to set by hand.
 type LeviaGMalwareTool struct {
 	ConnectorURL string `json:"connector_url" yaml:"connector_url" mapstructure:"connector_url" validate:"omitempty,url" desc:"Address of the GLIMPS Malware connector as Levia reaches it (e.g. http://gmalware:8000); empty: Levia cannot read GLIMPS Malware"`
 	Token        string `json:"token,omitempty" yaml:"token" mapstructure:"token" password:"true" desc:"Secret of the GLIMPS Malware connector (its MCP token, set in its configuration)"`

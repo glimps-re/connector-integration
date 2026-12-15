@@ -47,25 +47,14 @@ func TestLeviaConnectorType(t *testing.T) {
 	for _, f := range fields["tools"].Properties {
 		tools[f.Key] = f
 	}
-	for _, key := range []string{"gmalware", "ges", "open_search", "scriptlab", "mcp_servers"} {
+	for _, key := range []string{"ges", "open_search", "scriptlab", "mcp_servers"} {
 		if _, ok := tools[key]; !ok {
 			t.Errorf("tools.%s missing from the schema", key)
 		}
 	}
-	gmalware := map[string]ConfigField{}
-	for _, f := range tools["gmalware"].Properties {
-		gmalware[f.Key] = f
-	}
-	if f := gmalware["token"]; !f.Password || f.Required {
-		t.Errorf("tools.gmalware.token = %+v, want an optional password field", f)
-	}
-	if _, ok := gmalware["connector_url"]; !ok {
-		t.Error("tools.gmalware.connector_url missing from the schema")
-	}
-	for _, gone := range []string{"expert_url", "username", "password"} {
-		if _, ok := gmalware[gone]; ok {
-			t.Errorf("tools.gmalware.%s still in the schema: the GLIMPS Malware connector holds the accounts", gone)
-		}
+	// filled by the manager from the GLIMPS Malware connector: nothing to set in the form
+	if f, ok := tools["gmalware"]; ok {
+		t.Errorf("tools.gmalware = %+v in the schema, want it left out", f)
 	}
 	for _, gone := range []string{"false_negatives", "false_positives"} {
 		if _, ok := fields[gone]; ok {
